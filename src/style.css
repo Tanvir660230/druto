@@ -215,3 +215,39 @@ tbody tr.sel td { background: var(--sel); }
   .btn:not(.icon):not(.primary) span, .toolbar .btn:not(.primary):not(.icon) { font-size: 0; gap: 0; padding: 0 9px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---- video sites, torrents, notices ---- */
+.dlg form { max-height: calc(100vh - 48px); overflow-y: auto; }
+.field select { border: 1px solid var(--line-strong); border-radius: 6px; padding: 7px 9px; background: var(--panel); outline: none; }
+.field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lbl-row { display: flex; justify-content: space-between; align-items: baseline; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; font-weight: 500; }
+.link-btn:hover { text-decoration: underline; }
+.notice { border: 1px solid var(--line); background: var(--amber-soft); border-radius: 8px; padding: 9px 11px; font-size: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.notice .btn { padding: 4px 10px; }
+.media-box { display: grid; grid-template-columns: 168px 1fr; gap: 14px; align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.media-box img { width: 168px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--bar-bg); }
+.media-box img[src=""], .media-box img:not([src]) { visibility: hidden; }
+.media-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.media-info b { font-size: 13px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.media-info .muted { font-size: 12px; }
+.tor-box { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.tor-head { display: flex; gap: 10px; align-items: baseline; padding: 9px 11px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.tor-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tor-head .grow { flex: 1; }
+.tor-files { max-height: 190px; overflow-y: auto; }
+.tor-file { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 6px 11px; border-bottom: 1px solid var(--line); font-size: 12px; cursor: pointer; }
+.tor-file:last-child { border-bottom: 0; }
+.tor-file input { accent-color: var(--accent); }
+.tor-file .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tor-file .s, .tor-file .p { color: var(--muted); font-variant-numeric: tabular-nums; }
+.detail .tor-box { grid-column: 1 / -1; }
+.banner { display: flex; gap: 10px; align-items: center; padding: 8px 14px; background: var(--amber-soft); border-bottom: 1px solid var(--line); }
+.banner span { flex: 1; }
+.st { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name .ico.Torrents { background: var(--accent-soft); color: var(--accent); }
+
+[hidden] { display: none !important; }
+.media-box.no-thumb { grid-template-columns: 1fr; }
+.media-box.no-thumb img { display: none; }
+.probe:empty { display: none; }

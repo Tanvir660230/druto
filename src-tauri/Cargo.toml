@@ -1,6 +1,6 @@
 [package]
 name = "druto"
-version = "0.1.0"
+version = "0.2.0"
 description = "Druto Download Manager"
 edition = "2021"
 
@@ -24,6 +24,8 @@ chrono = "0.4"
 percent-encoding = "2"
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
+tauri-plugin-notification = "2"
+librqbit = { version = "9.1", default-features = false, features = ["rust-tls"] }
 
 [profile.release]
 opt-level = 3
@@ -33,4 +35,4 @@ strip = true
 panic = "abort"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl", "Win32_Storage_FileSystem"] }

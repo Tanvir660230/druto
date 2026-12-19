@@ -2,8 +2,11 @@
 const API = 'http://127.0.0.1:47913';
 const HEADERS = { 'Content-Type': 'application/json', 'X-Druto': '1' };
 
-// Streaming services whose videos are protected or against their terms to download.
-const BLOCKED_HOSTS = /(^|\.)(youtube\.com|youtu\.be|googlevideo\.com|netflix\.com|nflxvideo\.net|primevideo\.com|amazonvideo\.com|hotstar\.com|disneyplus\.com|spotify\.com|chorki\.com|hoichoi\.tv)$/i;
+// Streaming services that lock their videos (DRM): nothing to grab there.
+const BLOCKED_HOSTS = /(^|\.)(netflix\.com|nflxvideo\.net|primevideo\.com|amazonvideo\.com|hotstar\.com|disneyplus\.com|spotify\.com|chorki\.com|hoichoi\.tv|bongobd\.com|binge\.buzz|toffeelive\.com)$/i;
+// YouTube serves video in small pieces; the app reads the page itself instead.
+const PAGE_ONLY_HOSTS = /(^|\.)(youtube\.com|youtu\.be|googlevideo\.com)$/i;
+const HLS = /mpegurl/i;
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|flv|mp3|m4a|aac|ogg|opus|wav|flac)(\?|#|$)/i;
 const MIN_MEDIA = 512 * 1024; // smaller responses are usually stream fragments or previews
 
@@ -40,6 +43,7 @@ async function sendToApp(item) {
     referer: item.referer || null,
     size: item.size || null,
     mime: item.mime || null,
+    kind: item.kind || null,
     cookies: (await cookieHeader(item.url)) || null,
     userAgent: navigator.userAgent,
   };
@@ -87,13 +91,19 @@ chrome.downloads.onCreated.addListener(async (d) => {
 function setupMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: 'druto-link', title: 'Download with Druto', contexts: ['link', 'video', 'audio', 'image'] });
+    chrome.contextMenus.create({ id: 'druto-page', title: 'Download the video on this page with Druto', contexts: ['page', 'video'] });
   });
 }
 chrome.runtime.onInstalled.addListener(setupMenus);
 chrome.runtime.onStartup.addListener(setupMenus);
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === 'druto-page') {
+    const ok = await sendToApp({ url: info.pageUrl || tab?.url, kind: 'media' });
+    if (!ok) notifyOffline(tab?.id);
+    return;
+  }
   const url = info.linkUrl || info.srcUrl;
-  if (!url || !/^https?:/i.test(url)) return;
+  if (!url || !/^(https?|magnet):/i.test(url)) return;
   const ok = await sendToApp({ url, referer: tab?.url });
   if (!ok) notifyOffline(tab?.id);
 });
@@ -116,18 +126,22 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (det.tabId < 0 || det.statusCode >= 400) return;
     let hostName = '';
     try { hostName = new URL(det.url).hostname; } catch { return; }
-    if (BLOCKED_HOSTS.test(hostName)) return;
+    if (BLOCKED_HOSTS.test(hostName) || PAGE_ONLY_HOSTS.test(hostName)) return;
     const h = headerMap(det.responseHeaders);
     const type = (h['content-type'] || '').split(';')[0].trim().toLowerCase();
-    const isMedia = /^(video|audio)\//.test(type) || (MEDIA_EXT.test(det.url) && !/mpegurl|dash\+xml/.test(type));
-    if (!isMedia || /mpegurl|dash/.test(type)) return;
-    const total = Number((h['content-range'] || '').split('/')[1]) || Number(h['content-length']) || 0;
+    // Streams (HLS .m3u8): the app joins the pieces into one video.
+    const isStream = HLS.test(type) || /\.m3u8(\?|#|$)/i.test(det.url);
+    const isMedia = /^(video|audio)\//.test(type) || (MEDIA_EXT.test(det.url) && !/dash\+xml/.test(type));
+    if (!isStream && (!isMedia || /dash/.test(type))) return;
+    const total = isStream ? 0 : Number((h['content-range'] || '').split('/')[1]) || Number(h['content-length']) || 0;
     if (total && total < MIN_MEDIA) return;
+    // Only the first playlist of a stream; the rest are its quality variants and pieces.
+    if (isStream && [...(media.get(det.tabId)?.values() || [])].some((x) => x.kind === 'media')) return;
     const key = det.url.replace(/([?&])(range|bytes|start|end)=[^&]*/gi, '$1');
     let list = media.get(det.tabId);
     if (!list) media.set(det.tabId, (list = new Map()));
     if (!list.has(key)) {
-      list.set(key, { url: det.url, mime: type, size: total || null, time: Date.now() });
+      list.set(key, { url: det.url, mime: isStream ? 'stream (HLS)' : type, size: total || null, time: Date.now(), kind: isStream ? 'media' : null });
       updateBadge(det.tabId);
     }
   },
@@ -164,11 +178,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       reply({ items: mediaFor(msg.tabId) });
     } else if (msg.type === 'send') {
       const item = { ...msg.item, referer: msg.item.referer || sender.tab?.url };
-      // A video playing from a blob: stream: use the biggest real file the page loaded.
-      if (!/^https?:/i.test(item.url || '')) {
+      // A video playing from a blob: stream: use the biggest real file the page loaded,
+      // or let the app read the page itself (YouTube, Facebook and most video sites).
+      if (!/^(https?|magnet):/i.test(item.url || '')) {
         const best = mediaFor(sender.tab?.id)[0];
-        if (!best) return reply({ ok: false, reason: 'stream' });
-        Object.assign(item, best);
+        if (best) Object.assign(item, best);
+        else Object.assign(item, { url: item.referer, kind: 'media' });
       }
       reply({ ok: await sendToApp(item) });
     }

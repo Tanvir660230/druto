@@ -20,6 +20,13 @@ function nameOf(url) {
   $('#intercept').addEventListener('change', (e) => chrome.runtime.sendMessage({ type: 'set-intercept', value: e.target.checked }));
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const pb = $('#pageVideo');
+  pb.hidden = !/^https?:/i.test(tab?.url || '');
+  pb.addEventListener('click', async () => {
+    pb.disabled = true;
+    const r = await chrome.runtime.sendMessage({ type: 'send', item: { url: tab.url, kind: 'media', referer: tab.url } });
+    pb.textContent = r?.ok ? 'Sent to Druto: pick the quality there' : 'Open the Druto app first';
+  });
   const { items } = await chrome.runtime.sendMessage({ type: 'media', tabId: tab?.id });
   $('#mediaEmpty').hidden = items.length > 0;
   const ul = $('#media');

@@ -22,3 +22,8 @@ button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; backgro
 button:disabled { opacity: .6; cursor: default; }
 .empty { color: var(--muted); margin: 0 0 8px; }
 .foot { margin: 0; padding: 10px 14px 12px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+
+.page-btn { display: block; width: calc(100% - 24px); margin: 4px 12px 8px; padding: 8px 10px; border: 0; border-radius: 7px; background: #0e5e4e; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.page-btn:hover { background: #0b4d40; }
+.page-btn:disabled { opacity: .8; cursor: default; }
+.page-btn[hidden] { display: none; }

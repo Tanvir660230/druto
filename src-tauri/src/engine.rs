@@ -88,8 +88,8 @@ pub async fn probe(client: &Client, url: &str, headers: &HeaderMap) -> Result<Pr
         }
         match probe_once(client, url, headers).await {
             Ok(p) => return Ok(p),
-            // A clear answer from the server will not change on retry.
-            Err(e) if e.starts_with("Server ") || e.starts_with("File not found") => return Err(e),
+            // A clear "no" from the server will not change on retry (busy servers and 5xx do).
+            Err(e) if e.starts_with("FINAL:") => return Err(e.trim_start_matches("FINAL:").to_string()),
             Err(e) => last = e,
         }
     }
@@ -104,7 +104,9 @@ async fn probe_once(client: &Client, url: &str, headers: &HeaderMap) -> Result<P
         .map_err(|e| friendly(&e))?;
     let status = resp.status();
     if !status.is_success() {
-        return Err(status_message(status));
+        let m = status_message(status);
+        let retry = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::REQUEST_TIMEOUT;
+        return Err(if retry { m } else { format!("FINAL:{m}") });
     }
     let h = resp.headers();
     let get = |k: header::HeaderName| h.get(k).and_then(|v| v.to_str().ok()).map(|s| s.to_string());
@@ -497,6 +499,50 @@ pub fn make_sparse(f: &File) {
 
 #[cfg(not(windows))]
 pub fn make_sparse(_f: &File) {}
+
+/// Free space on the drive that holds `dir` (or its nearest existing parent).
+#[cfg(windows)]
+pub fn free_space(dir: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let mut p = dir.to_path_buf();
+    while !p.exists() {
+        p = p.parent()?.to_path_buf();
+    }
+    let wide: Vec<u16> = p.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut free = 0u64;
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (ok != 0).then_some(free)
+}
+
+#[cfg(not(windows))]
+pub fn free_space(_dir: &Path) -> Option<u64> {
+    None
+}
+
+/// Errors that come from the network rather than the server or the file:
+/// worth trying again by themselves a little later.
+pub fn is_network_error(e: &str) -> bool {
+    let l = e.to_ascii_lowercase();
+    [
+        "could not connect",
+        "did not answer",
+        "no data for",
+        "took too long",
+        "closed early",
+        "error sending request",
+        "connection reset",
+        "connection closed",
+        "connection aborted",
+        "dns error",
+        "timed out",
+        "network",
+        "too many connections (429)",
+        "server answered 5",
+    ]
+    .iter()
+    .any(|k| l.contains(k))
+}
 
 #[cfg(windows)]
 fn write_all_at(f: &File, mut buf: &[u8], mut off: u64) -> io::Result<()> {

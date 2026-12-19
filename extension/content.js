@@ -1,7 +1,18 @@
 // Shows a small "Download" button over videos and audio players on the page.
 (() => {
-  const BLOCKED = /(^|\.)(youtube\.com|netflix\.com|primevideo\.com|hotstar\.com|disneyplus\.com|spotify\.com|chorki\.com|hoichoi\.tv)$/i;
+  const BLOCKED = /(^|\.)(netflix\.com|primevideo\.com|hotstar\.com|disneyplus\.com|spotify\.com|chorki\.com|hoichoi\.tv|bongobd\.com|binge\.buzz|toffeelive\.com)$/i;
   if (BLOCKED.test(location.hostname)) return;
+  // Sites the app reads by the page link: the button sends the page, not the player's stream.
+  const PAGE_SITES = /(^|\.)(youtube\.com|facebook\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|vimeo\.com|dailymotion\.com)$/i;
+
+  // Magnet links go to Druto too, when it is running.
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest?.('a[href^="magnet:"]');
+    if (!a || e.defaultPrevented || e.button !== 0) return;
+    e.preventDefault();
+    const r = await chrome.runtime.sendMessage({ type: 'send', item: { url: a.href, referer: location.href } }).catch(() => null);
+    if (!r?.ok) location.href = a.href; // Druto is not running: let Windows handle it
+  }, true);
 
   let btn = null;
   let target = null;
@@ -21,8 +32,11 @@
       const src = target.currentSrc || target.src || target.querySelector('source')?.src || '';
       const label = btn.querySelector('span');
       label.textContent = 'Sending…';
-      const r = await chrome.runtime.sendMessage({ type: 'send', item: { url: src, referer: location.href } }).catch(() => null);
-      label.textContent = r?.ok ? 'Sent to Druto' : r?.reason === 'stream' ? 'Play it first, then try again' : 'Open the Druto app';
+      const item = PAGE_SITES.test(location.hostname)
+        ? { url: location.href, kind: 'media', referer: location.href }
+        : { url: src, referer: location.href };
+      const r = await chrome.runtime.sendMessage({ type: 'send', item }).catch(() => null);
+      label.textContent = r?.ok ? 'Sent to Druto' : 'Open the Druto app';
       setTimeout(() => { if (btn) label.textContent = 'Download'; }, 2500);
     });
     document.documentElement.appendChild(btn);

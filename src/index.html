@@ -28,6 +28,8 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-magnet" viewBox="0 0 24 24"><path d="M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3zM6 7h4M14 7h4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
   </svg>
 
@@ -45,6 +47,10 @@
     </aside>
 
     <main class="main">
+      <div class="banner" id="shutBanner" hidden role="alert">
+        <svg><use href="#i-alert"/></svg><span>The queue is done. Windows shuts down in <b id="shutLeft">2:00</b>.</span>
+        <button class="btn" id="shutCancel">Cancel shutdown</button>
+      </div>
       <header class="toolbar">
         <button class="btn primary" id="btnAdd" title="Add a link (Ctrl+N)"><svg><use href="#i-plus"/></svg>Add link</button>
         <div class="sep"></div>
@@ -83,17 +89,32 @@
     <form method="dialog" id="addForm">
       <h2>Add download</h2>
       <label class="field">
-        <span>Link</span>
-        <textarea id="addUrl" rows="2" placeholder="https://…  (one link per line to add several)" required spellcheck="false"></textarea>
+        <span class="lbl-row">Link <button type="button" class="link-btn" id="addTorrentFile">Open a .torrent file</button></span>
+        <textarea id="addUrl" rows="2" placeholder="A file link, a YouTube or Facebook video, or a magnet link. One per line to add several." required spellcheck="false"></textarea>
       </label>
       <div class="probe" id="addProbe" aria-live="polite"></div>
+      <div class="notice" id="addNotice" hidden></div>
+      <div class="media-box" id="addMedia" hidden>
+        <img id="mThumb" alt="" referrerpolicy="no-referrer" />
+        <div class="media-info">
+          <b id="mTitle"></b>
+          <span id="mMeta" class="muted"></span>
+          <label class="field"><span>Quality</span><select id="mFormat"></select></label>
+          <label class="check" id="mListRow" hidden><input type="checkbox" id="mList" /> <span id="mListLabel"></span></label>
+        </div>
+      </div>
+      <div class="tor-box" id="addTorrent" hidden>
+        <div class="tor-head"><b id="tName"></b><span id="tSize" class="muted"></span><span class="grow"></span>
+          <button type="button" class="link-btn" id="tAll">Tick all</button><button type="button" class="link-btn" id="tNone">Untick all</button></div>
+        <div class="tor-files" id="tFiles"></div>
+      </div>
       <div class="row2">
-        <label class="field"><span>Save as</span><input id="addName" placeholder="Name from the server" spellcheck="false" /></label>
+        <label class="field" id="addNameField"><span>Save as</span><input id="addName" placeholder="Name from the server" spellcheck="false" /></label>
         <label class="field"><span>Folder</span>
           <span class="pick"><input id="addDir" placeholder="Automatic, by file type" spellcheck="false" /><button type="button" class="btn icon" id="addBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
         </label>
       </div>
-      <div class="row2">
+      <div class="row2" id="addFileOpts">
         <label class="field"><span>Connections <output id="addConnOut">16</output></span><input id="addConn" type="range" min="1" max="32" value="16" /></label>
         <label class="field"><span>SHA-256 to check (optional)</span><input id="addHash" placeholder="Paste the hash from the website" spellcheck="false" /></label>
       </div>
@@ -125,6 +146,21 @@
         <label class="field"><span>Start at</span><input id="sStart" type="time" /></label>
         <label class="field"><span>Stop at</span><input id="sStop" type="time" /></label>
       </div>
+      <h3>Video sites (YouTube, Facebook, TikTok…)</h3>
+      <label class="field"><span>Quality to pick first</span>
+        <select id="sQuality">
+          <option value="best">Best available</option><option value="2160">4K (2160p)</option><option value="1440">2K (1440p)</option>
+          <option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
+          <option value="mp3">MP3 audio only</option>
+        </select></label>
+      <h3>Torrents</h3>
+      <label class="check"><input type="checkbox" id="sSeed" /> Keep sharing finished torrents with others while Druto is open</label>
+      <div><button type="button" class="btn" id="sHandler"><svg><use href="#i-magnet"/></svg>Open magnet links and .torrent files with Druto</button></div>
+      <h3>When downloads finish</h3>
+      <label class="check"><input type="checkbox" id="sNotify" /> Show a Windows notification when a download finishes or fails</label>
+      <label class="check"><input type="checkbox" id="sRetry" /> Try again by itself when the internet drops (up to 5 times)</label>
+      <label class="field"><span>When the queue is done</span>
+        <select id="sAfter"><option value="nothing">Do nothing</option><option value="shutdown">Shut down the PC (2 minutes to cancel)</option></select></label>
       <h3>Browser</h3>
       <label class="check"><input type="checkbox" id="sIntercept" /> Take over downloads from the browser</label>
       <label class="check"><input type="checkbox" id="sAsk" /> Show this window before each download from the browser</label>
@@ -143,6 +179,19 @@
       <div class="actions">
         <button value="cancel" class="btn ghost">Cancel</button>
         <button value="ok" class="btn danger">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="linkDlg" class="dlg small">
+    <form id="linkForm">
+      <h2>Continue with a new link</h2>
+      <p class="muted">Download links from many sites stop working after a while. Copy a fresh link to the same file from the website: Druto checks it is the same file and carries on where it stopped.</p>
+      <label class="field"><span>New link</span><input id="linkUrl" required spellcheck="false" placeholder="https://…" /></label>
+      <p class="form-error" id="linkError" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="linkCancel">Cancel</button>
+        <button type="submit" class="btn primary" id="linkOk">Continue download</button>
       </div>
     </form>
   </dialog>

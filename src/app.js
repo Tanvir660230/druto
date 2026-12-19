@@ -30,9 +30,10 @@ const FILTERS = [
   { id: 'Programs', label: 'Programs', icon: 'i-app' },
   { id: 'Documents', label: 'Documents', icon: 'i-doc' },
   { id: 'Images', label: 'Images', icon: 'i-image' },
+  { id: 'Torrents', label: 'Torrents', icon: 'i-magnet' },
   { id: 'Other', label: 'Other', icon: 'i-file' },
 ];
-const CAT_ICON = { Video: 'i-video', Music: 'i-music', Compressed: 'i-zip', Programs: 'i-app', Documents: 'i-doc', Images: 'i-image', Other: 'i-file' };
+const CAT_ICON = { Video: 'i-video', Music: 'i-music', Compressed: 'i-zip', Programs: 'i-app', Documents: 'i-doc', Images: 'i-image', Torrents: 'i-magnet', Other: 'i-file' };
 
 /* ---------- formatting ---------- */
 function fmtBytes(n) {
@@ -108,7 +109,11 @@ $('#filters').addEventListener('click', (e) => {
 function statusCell(d) {
   const live = state.live.get(d.id);
   switch (d.status) {
-    case 'running': return `<span class="st running"><svg><use href="#i-down"/></svg>${live?.conns ? `${live.conns} connections` : 'Connecting…'}</span>`;
+    case 'running': {
+      const what = live?.phase || (d.kind === 'torrent' ? (live ? `${live.conns} sharing` : 'Starting…')
+        : d.kind === 'media' ? (live ? 'Downloading' : 'Starting…') : (live?.conns ? `${live.conns} connections` : 'Connecting…'));
+      return `<span class="st running" title="${esc(what)}"><svg><use href="#i-down"/></svg>${esc(what)}</span>`;
+    }
     case 'waiting': return `<span class="st waiting"><svg><use href="#i-clock"/></svg>${d.immediate ? 'Starting…' : 'In queue'}</span>`;
     case 'paused': return `<span class="st"><svg><use href="#i-pause"/></svg>Paused</span>`;
     case 'done': return `<span class="st done"><svg><use href="#i-check"/></svg>${d.verified ? 'Done, verified' : 'Done'}</span>`;
@@ -213,6 +218,7 @@ $('#rows').addEventListener('dblclick', (e) => {
 });
 
 /* ---------- detail ---------- */
+const QUALITY = { best: 'Best quality', mp3: 'MP3 audio', m4a: 'M4A audio' };
 function renderDetail() {
   const el = $('#detail');
   const d = state.selected.size === 1 ? state.list.find((x) => state.selected.has(x.id)) : null;
@@ -221,27 +227,40 @@ function renderDetail() {
   const live = state.live.get(d.id);
   const got = downloaded(d);
   const parts = (live?.segments || d.segments || []).length;
+  const file = d.kind === 'file' || !d.kind;
+  const torrent = d.kind === 'torrent';
+  const realFiles = (d.torrentFiles || []).filter((f) => f.name);
+  const stoppable = d.status === 'failed' || d.status === 'paused';
+  let line2 = '';
+  if (file) line2 = `<span>Resume: <b>${d.probed ? (d.resumable ? 'supported' : 'not supported by this server') : 'checking…'}</b></span>`;
+  if (d.kind === 'media') line2 = `<span>Quality: <b>${esc(QUALITY[d.mediaFormat] || (d.mediaFormat ? d.mediaFormat + 'p' : 'Best'))}</b></span>`;
+  if (torrent) line2 = `<span>Torrent: <b>${realFiles.length ? `${realFiles.length} file${realFiles.length === 1 ? '' : 's'}` : 'details not in yet'}</b></span>`;
   el.innerHTML = `
     <div><h3>${esc(d.fileName)}</h3>
       <div class="meta">
         <span><b id="dGot">${fmtBytes(got)}</b> of ${fmtBytes(d.size)}</span>
-        <span>Resume: <b>${d.probed ? (d.resumable ? 'supported' : 'not supported by this server') : 'checking…'}</b></span>
-        ${d.status === 'running' ? `<span>Connections: <b id="dConn">${live?.conns ?? 0}</b> of ${d.connections}</span>` : ''}
+        ${line2}
+        ${d.status === 'running' && file ? `<span>Connections: <b id="dConn">${live?.conns ?? 0}</b> of ${d.connections}</span>` : ''}
+        ${d.status === 'running' && torrent ? `<span>People sharing: <b id="dConn">${live?.conns ?? 0}</b></span>` : ''}
         <span>Folder: <b>${esc(d.dir)}</b></span>
       </div></div>
     <div class="acts">
       ${d.status === 'done' ? `<button class="btn" data-a="open"><svg><use href="#i-file"/></svg>Open</button>` : ''}
       <button class="btn" data-a="folder"><svg><use href="#i-folder"/></svg>Show in folder</button>
-      ${d.status === 'done' ? `<button class="btn" data-a="hash">SHA-256</button>` : ''}
+      ${d.status === 'done' && !torrent ? `<button class="btn" data-a="hash">SHA-256</button>` : ''}
+      ${file && stoppable ? `<button class="btn" data-a="newlink"><svg><use href="#i-link"/></svg>New link</button>` : ''}
       ${d.status !== 'running' && d.status !== 'done' && d.immediate ? `<button class="btn" data-a="queue"><svg><use href="#i-queue"/></svg>Move to queue</button>` : ''}
-      ${d.status === 'failed' || d.status === 'paused' || d.status === 'done' ? `<button class="btn" data-a="restart"><svg><use href="#i-redo"/></svg>Restart</button>` : ''}
+      ${(stoppable || d.status === 'done') && !torrent ? `<button class="btn" data-a="restart"><svg><use href="#i-redo"/></svg>Restart</button>` : ''}
       <button class="btn" data-a="copy">Copy link</button>
     </div>
     <div class="url" title="${esc(d.url)}">${esc(d.url)}</div>
     ${d.error ? `<div class="err">${esc(d.error)}</div>` : ''}
     ${d.verified === true ? `<div class="ok">SHA-256 matched: the file is exactly the one the website published.</div>` : ''}
-    ${d.status !== 'done' && d.size ? `<div class="segmap"><canvas id="segCanvas" height="22"></canvas>
-      <div class="legend"><span id="dParts">${parts}</span> part${parts === 1 ? '' : 's'}. Each coloured block is a piece already on your disk; free connections take over the biggest remaining piece.</div></div>` : ''}`;
+    ${file && d.status !== 'done' && d.size ? `<div class="segmap"><canvas id="segCanvas" height="22"></canvas>
+      <div class="legend"><span id="dParts">${parts}</span> part${parts === 1 ? '' : 's'}. Each coloured block is a piece already on your disk; free connections take over the biggest remaining piece.</div></div>` : ''}
+    ${torrent && realFiles.length > 1 ? `<div class="tor-box"><div class="tor-head"><b>Files</b><span class="muted">Untick files you do not want, then save.</span><span class="grow"></span>
+      <button type="button" class="btn" data-a="files">Save file choice</button></div>
+      <div class="tor-files" id="dFiles">${torrentRows(d.torrentFiles, true)}</div></div>` : ''}`;
   drawSegments(d);
 }
 function drawSegments(d) {
@@ -272,6 +291,13 @@ $('#detail').addEventListener('click', async (e) => {
   if (a === 'restart') call('restart', { id });
   if (a === 'queue') call('enqueue', { ids: [id] });
   if (a === 'copy') { await navigator.clipboard.writeText(d.url); toast('Link copied'); }
+  if (a === 'newlink') askNewLink(id);
+  if (a === 'files') {
+    const c = checkedFiles($('#dFiles'));
+    if (!c.on.length) { toast('Tick at least one file'); return; }
+    await call('set_torrent_files', { id, files: c.on });
+    toast('File choice saved');
+  }
   if (a === 'hash') {
     toast('Calculating SHA-256…', 60000);
     const h = await call('file_hash', { id });
@@ -287,6 +313,12 @@ function updateDetailLive(id) {
   document.getElementById('dGot').textContent = fmtBytes(live.downloaded);
   const c = document.getElementById('dConn'); if (c) c.textContent = live.conns;
   const p = document.getElementById('dParts'); if (p) p.textContent = live.segments.length;
+  if (live.files?.length) {
+    for (const el of document.querySelectorAll('#dFiles [data-p]')) {
+      const i = Number(el.dataset.p), f = d.torrentFiles?.[i];
+      if (f) el.textContent = Math.floor(((live.files[i] || 0) / (f.size || 1)) * 100) + '%';
+    }
+  }
   drawSegments(d);
 }
 
@@ -338,44 +370,194 @@ function askDelete() {
 
 /* ---------- add dialog ---------- */
 let probeTimer = null, probeSeq = 0;
+const add = { kind: 'file', media: null, torrent: null };
 function openAdd(prefill = {}) {
   state.pendingAdd = prefill.extra || null;
   $('#addUrl').value = prefill.url || '';
   $('#addName').value = prefill.fileName || '';
+  $('#addName').placeholder = 'Name from the server';
   $('#addDir').value = '';
   $('#addHash').value = '';
   $('#addConn').value = state.settings?.connections ?? 16;
   $('#addConnOut').textContent = $('#addConn').value;
   $('#addError').textContent = '';
   $('#addProbe').innerHTML = '';
+  setKind('file');
   const dlg = $('#addDlg');
   if (!dlg.open) dlg.showModal();
   (prefill.url ? $('#addStart') : $('#addUrl')).focus();
   if (prefill.url) runProbe();
 }
 function urls() { return $('#addUrl').value.split(/\s+/).map((s) => s.trim()).filter(Boolean); }
+function setKind(kind) {
+  add.kind = kind;
+  if (kind !== 'media') add.media = null;
+  if (kind !== 'torrent') add.torrent = null;
+  $('#addMedia').hidden = kind !== 'media' || !add.media;
+  $('#addTorrent').hidden = kind !== 'torrent' || !add.torrent;
+  $('#addFileOpts').hidden = kind !== 'file';
+  $('#addNameField').hidden = kind !== 'file';
+  $('#addNotice').hidden = true;
+}
+function notice(html) {
+  const n = $('#addNotice');
+  n.innerHTML = html;
+  n.hidden = !html;
+}
+const isLink = (u) => /^(https?:\/\/|magnet:)/i.test(u) || /^[a-f0-9]{40}$/i.test(u) || /^[a-z]:\\.+\.torrent$/i.test(u);
+
+// Already in the list? Or the same file as an unfinished download whose link expired?
+function checkKnown(u) {
+  const same = state.list.find((d) => d.url === u);
+  if (same) {
+    const when = same.finishedAt ? new Date(same.finishedAt).toLocaleDateString() : '';
+    notice(same.status === 'done'
+      ? `<span>You downloaded this already${when ? ' on ' + esc(when) : ''}: <b>${esc(same.fileName)}</b>.</span><button type="button" class="btn" data-n="open" data-id="${same.id}">Open it</button><span class="muted">Start download gets a fresh copy.</span>`
+      : `<span>This link is already in your list: <b>${esc(same.fileName)}</b>.</span><button type="button" class="btn" data-n="show" data-id="${same.id}">Show it</button>`);
+    return;
+  }
+  const name = $('#addName').value.trim() || state.pendingAdd?.fileName;
+  if (add.kind !== 'file' || !name) return;
+  const stuck = state.list.find((d) => d.kind === 'file' && d.fileName === name && (d.status === 'failed' || d.status === 'paused') && d.downloaded > 0);
+  if (stuck) {
+    notice(`<span><b>${esc(stuck.fileName)}</b> stopped at ${fmtBytes(stuck.downloaded)}. Carry it on with this new link instead of starting over?</span><button type="button" class="btn primary" data-n="refresh" data-id="${stuck.id}">Continue it</button>`);
+  }
+}
+$('#addNotice').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-n]');
+  if (!b) return;
+  const id = b.dataset.id;
+  if (b.dataset.n === 'open') call('open_file', { id });
+  if (b.dataset.n === 'show') { $('#addDlg').close(); state.filter = 'all'; state.selected = new Set([id]); renderAll(); }
+  if (b.dataset.n === 'refresh') {
+    const extra = state.pendingAdd || {};
+    b.disabled = true;
+    try {
+      await invoke('refresh_link', { id, url: urls()[0], referer: extra.referer ?? null, cookies: extra.cookies ?? null, userAgent: extra.userAgent ?? null });
+      $('#addDlg').close();
+      toast('Carrying on where it stopped');
+    } catch (err) { $('#addError').textContent = String(err); b.disabled = false; }
+  }
+});
+
 async function runProbe() {
   const list = urls();
   const box = $('#addProbe');
-  if (list.length !== 1 || !/^https?:\/\//i.test(list[0])) {
-    box.innerHTML = list.length > 1 ? `<span class="tag">${list.length} links</span>` : '';
+  $('#addError').textContent = '';
+  if (list.length !== 1 || !isLink(list[0])) {
+    setKind('file');
+    box.innerHTML = list.length > 1 ? `<span class="tag">${list.length} links. Each goes to the right place: files, videos and torrents.</span>` : '';
     return;
   }
+  const u = list[0];
   const seq = ++probeSeq;
-  box.innerHTML = '<span class="tag">Checking the link…</span>';
+  let kind = await invoke('link_kind', { url: u }).catch(() => 'file');
+  if (state.pendingAdd?.kind === 'media' && kind === 'file') kind = 'media';
+  if (state.pendingAdd?.mime === 'application/x-bittorrent') kind = 'torrent';
+  if (seq !== probeSeq) return;
+  setKind(kind === 'protected' ? 'file' : kind);
+  checkKnown(u);
+  if (kind === 'protected') {
+    box.innerHTML = `<span class="tag warn"><svg><use href="#i-alert"/></svg>This site locks its videos (DRM). Druto does not download from it.</span>`;
+    return;
+  }
+  const extra = state.pendingAdd || {};
   try {
-    const extra = state.pendingAdd || {};
-    const p = await invoke('probe', { url: list[0], referer: extra.referer ?? null, cookies: extra.cookies ?? null, userAgent: extra.userAgent ?? null });
-    if (seq !== probeSeq) return;
-    if (!$('#addName').value) $('#addName').placeholder = p.fileName || 'Name from the server';
-    box.innerHTML = `<span class="tag"><b>${esc(p.fileName)}</b></span><span class="tag">${p.size ? fmtBytes(p.size) : 'Size unknown'}</span>`
-      + (p.ranges ? `<span class="tag good"><svg><use href="#i-check"/></svg>Resume and multi-connection supported</span>`
-        : `<span class="tag warn"><svg><use href="#i-alert"/></svg>This server allows only one connection and no resume</span>`);
+    if (kind === 'media') {
+      box.innerHTML = '<span class="tag" id="toolsMsg">Reading the video page…</span>';
+      const p = await invoke('media_probe', { url: u, playlist: false });
+      if (seq !== probeSeq) return;
+      add.media = p;
+      showMedia(p);
+      box.innerHTML = '';
+    } else if (kind === 'torrent') {
+      box.innerHTML = /^magnet:|^[a-f0-9]{40}$/i.test(u)
+        ? '<span class="tag">Asking other people for this torrent\u2019s file list…</span>'
+        : '<span class="tag">Reading the torrent…</span>';
+      const t = await invoke('torrent_info', { src: u, referer: extra.referer ?? null, cookies: extra.cookies ?? null });
+      if (seq !== probeSeq) return;
+      add.torrent = t;
+      showTorrent(t);
+      box.innerHTML = '';
+    } else {
+      box.innerHTML = '<span class="tag">Checking the link…</span>';
+      const p = await invoke('probe', { url: u, referer: extra.referer ?? null, cookies: extra.cookies ?? null, userAgent: extra.userAgent ?? null });
+      if (seq !== probeSeq) return;
+      if (!$('#addName').value) $('#addName').placeholder = p.fileName || 'Name from the server';
+      box.innerHTML = `<span class="tag"><b>${esc(p.fileName)}</b></span><span class="tag">${p.size ? fmtBytes(p.size) : 'Size unknown'}</span>`
+        + (p.ranges ? `<span class="tag good"><svg><use href="#i-check"/></svg>Resume and multi-connection supported</span>`
+          : `<span class="tag warn"><svg><use href="#i-alert"/></svg>This server allows only one connection and no resume</span>`);
+      if (/^text\/html/.test(p.mime || '')) {
+        box.innerHTML += `<span class="tag">This is a web page. <button type="button" class="link-btn" id="tryVideo">Look for a video on it</button></span>`;
+      }
+      checkKnown(u);
+    }
   } catch (e) {
     if (seq !== probeSeq) return;
-    box.innerHTML = `<span class="tag warn"><svg><use href="#i-alert"/></svg>${esc(e)}</span>`;
+    box.innerHTML = `<span class="tag warn"><svg><use href="#i-alert"/></svg>${esc(e)}</span>`
+      + (kind === 'torrent' ? '<span class="tag">Start download still works: Druto keeps looking.</span>' : '');
   }
 }
+$('#addProbe').addEventListener('click', (e) => {
+  if (e.target.id !== 'tryVideo') return;
+  state.pendingAdd = { ...(state.pendingAdd || {}), kind: 'media' };
+  runProbe();
+});
+
+function showMedia(p) {
+  $('#addMedia').hidden = false;
+  $('#mThumb').src = p.thumbnail || '';
+  $('#addMedia').classList.toggle('no-thumb', !p.thumbnail);
+  $('#mTitle').textContent = p.playlist ? `${p.playlist}` : p.title;
+  const bits = [];
+  if (p.playlist) bits.push(`Playlist, ${p.entries.length} videos`);
+  if (p.uploader) bits.push(p.uploader);
+  if (p.duration) bits.push(fmtDuration(p.duration));
+  if (p.site) bits.push(p.site);
+  $('#mMeta').textContent = bits.join(' · ');
+  const want = state.settings?.videoQuality || '1080';
+  const opts = p.options || [];
+  // The preferred quality, or the closest one below it.
+  let pick = opts.find((o) => o.id === want)?.id;
+  if (!pick && /^\d+$/.test(want)) pick = opts.find((o) => /^\d+$/.test(o.id) && Number(o.id) <= Number(want))?.id;
+  pick = pick || opts[0]?.id;
+  $('#mFormat').innerHTML = opts.map((o) => `<option value="${o.id}" ${o.id === pick ? 'selected' : ''}>${esc(o.label)}${o.size ? ' · ' + fmtBytes(o.size) : ''}</option>`).join('');
+  const row = $('#mListRow');
+  if (p.playlist) {
+    row.hidden = false; $('#mList').checked = true;
+    $('#mListLabel').textContent = `All ${p.entries.length} videos, together in a folder named after the playlist`;
+  } else if (p.inPlaylist) {
+    row.hidden = false; $('#mList').checked = false;
+    $('#mListLabel').textContent = 'Download the whole playlist this video is in, in its own folder';
+  } else row.hidden = true;
+}
+function fmtDuration(s) {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`;
+}
+
+function torrentRows(files, withProgress) {
+  return files.map((f, i) => f.name ? `<label class="tor-file"><input type="checkbox" data-i="${i}" ${f.selected ? 'checked' : ''} />
+      <span class="n" title="${esc(f.name)}">${esc(f.name)}</span><span class="s">${fmtBytes(f.size)}</span>
+      <span class="p" data-p="${i}">${withProgress ? Math.floor((f.done / (f.size || 1)) * 100) + '%' : ''}</span></label>` : '').join('');
+}
+function showTorrent(t) {
+  $('#addTorrent').hidden = false;
+  $('#tName').textContent = t.name;
+  const real = t.files.filter((f) => f.name);
+  $('#tSize').textContent = `${fmtBytes(t.size)}, ${real.length} file${real.length === 1 ? '' : 's'}${real.length > 1 ? ', saved in its own folder' : ''}`;
+  $('#tFiles').innerHTML = torrentRows(t.files, false);
+  $('#tAll').hidden = $('#tNone').hidden = real.length < 2;
+}
+$('#tAll').onclick = () => $('#tFiles').querySelectorAll('input').forEach((x) => { x.checked = true; });
+$('#tNone').onclick = () => $('#tFiles').querySelectorAll('input').forEach((x) => { x.checked = false; });
+function checkedFiles(root) {
+  const boxes = [...root.querySelectorAll('input[data-i]')];
+  const on = boxes.filter((x) => x.checked).map((x) => Number(x.dataset.i));
+  return { on, all: on.length === boxes.length };
+}
+
 $('#addUrl').addEventListener('input', () => { clearTimeout(probeTimer); probeTimer = setTimeout(runProbe, 450); });
 $('#addConn').addEventListener('input', (e) => { $('#addConnOut').textContent = e.target.value; });
 $('#addCancel').onclick = () => $('#addDlg').close();
@@ -383,33 +565,82 @@ $('#addBrowse').onclick = async () => {
   const dir = await dialog.open({ directory: true, defaultPath: $('#addDir').value || state.settings?.dir });
   if (dir) $('#addDir').value = dir;
 };
+$('#addTorrentFile').onclick = async () => {
+  const f = await dialog.open({ multiple: false, filters: [{ name: 'Torrent files', extensions: ['torrent'] }] });
+  if (f) { $('#addUrl').value = f; runProbe(); }
+};
 async function submitAdd(start) {
   const list = urls();
   const err = $('#addError');
   if (!list.length) { err.textContent = 'Paste a link first.'; return; }
-  const bad = list.find((u) => !/^https?:\/\//i.test(u));
-  if (bad) { err.textContent = `This is not a web link: ${bad}`; return; }
+  const bad = list.find((u) => !isLink(u));
+  if (bad) { err.textContent = `This is not a link Druto can download: ${bad}`; return; }
   const extra = state.pendingAdd || {};
+  const dir = $('#addDir').value.trim() || null;
+  const one = list.length === 1;
   try {
-    for (const url of list) {
-      await invoke('add', { req: {
-        url,
-        fileName: list.length === 1 ? ($('#addName').value.trim() || null) : null,
-        dir: $('#addDir').value.trim() || null,
-        connections: Number($('#addConn').value),
-        checksum: $('#addHash').value.trim() || null,
-        start,
-        referer: extra.referer ?? null,
-        cookies: extra.cookies ?? null,
-        userAgent: extra.userAgent ?? null,
-      } });
+    if (one && add.kind === 'media') {
+      const format = $('#mFormat').value || state.settings?.videoQuality || 'best';
+      if (!$('#mListRow').hidden && $('#mList').checked) {
+        $('#addStart').disabled = true;
+        const n = await invoke('add_playlist', { url: list[0], format, dir, start });
+        $('#addDlg').close();
+        toast(`Added ${n} videos from the playlist`);
+        return;
+      }
+      await invoke('add', { req: { url: list[0], kind: 'media', mediaFormat: format, title: add.media?.title ?? null, dir, start, referer: extra.referer ?? null } });
+    } else if (one && add.kind === 'torrent') {
+      let onlyFiles = null;
+      if (add.torrent) {
+        const c = checkedFiles($('#tFiles'));
+        if (!c.on.length) { err.textContent = 'Tick at least one file.'; return; }
+        if (!c.all) onlyFiles = c.on;
+      }
+      await invoke('add', { req: { url: list[0], kind: 'torrent', onlyFiles, dir, start, referer: extra.referer ?? null, cookies: extra.cookies ?? null, mime: extra.mime ?? null } });
+    } else {
+      for (const url of list) {
+        await invoke('add', { req: {
+          url,
+          fileName: one ? ($('#addName').value.trim() || null) : null,
+          dir,
+          connections: Number($('#addConn').value),
+          checksum: one ? ($('#addHash').value.trim() || null) : null,
+          start,
+          referer: extra.referer ?? null,
+          cookies: extra.cookies ?? null,
+          userAgent: extra.userAgent ?? null,
+          mime: extra.mime ?? null,
+          kind: one && add.kind === 'file' && extra.kind !== 'media' ? 'file' : null,
+        } });
+      }
     }
     $('#addDlg').close();
     toast(start ? `Started ${list.length > 1 ? list.length + ' downloads' : 'download'}` : 'Added to the queue');
-  } catch (e) { err.textContent = String(e); }
+  } catch (e) { err.textContent = String(e); } finally { $('#addStart').disabled = false; }
 }
 $('#addForm').addEventListener('submit', (e) => { e.preventDefault(); submitAdd(true); });
 $('#addLater').onclick = () => submitAdd(false);
+
+/* ---------- new link for an expired download ---------- */
+function askNewLink(id) {
+  $('#linkUrl').value = '';
+  $('#linkError').textContent = '';
+  const dlg = $('#linkDlg');
+  dlg.dataset.id = id;
+  dlg.showModal();
+}
+$('#linkCancel').onclick = () => $('#linkDlg').close();
+$('#linkForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const ok = $('#linkOk');
+  ok.disabled = true;
+  $('#linkError').textContent = 'Checking the new link…';
+  try {
+    await invoke('refresh_link', { id: $('#linkDlg').dataset.id, url: $('#linkUrl').value.trim(), referer: null, cookies: null, userAgent: null });
+    $('#linkDlg').close();
+    toast('Carrying on where it stopped');
+  } catch (err) { $('#linkError').textContent = String(err); } finally { ok.disabled = false; }
+});
 
 /* ---------- settings ---------- */
 function openSettings() {
@@ -418,10 +649,16 @@ function openSettings() {
   $('#sConn').value = s.connections; $('#sPar').value = s.maxParallel; $('#sLimit').value = s.speedLimitKb;
   $('#sSched').checked = s.scheduleOn; $('#sStart').value = s.scheduleStart; $('#sStop').value = s.scheduleStop;
   $('#sIntercept').checked = s.intercept; $('#sAsk').checked = s.askBefore;
+  $('#sQuality').value = s.videoQuality || '1080'; $('#sSeed').checked = s.seed;
+  $('#sNotify').checked = s.notify; $('#sRetry').checked = s.autoRetry; $('#sAfter').value = s.afterQueue || 'nothing';
   $('#sPortNote').textContent = `The browser extension talks to Druto on this PC only (port ${s.port}).`;
   $('#setDlg').showModal();
 }
 $('#setCancel').onclick = () => $('#setDlg').close();
+$('#sHandler').onclick = async () => {
+  await call('set_file_handler', { on: true });
+  toast('Magnet links and .torrent files now open in Druto');
+};
 $('#sBrowse').onclick = async () => { const d = await dialog.open({ directory: true, defaultPath: $('#sDir').value }); if (d) $('#sDir').value = d; };
 $('#setForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -429,7 +666,9 @@ $('#setForm').addEventListener('submit', async (e) => {
     dir: $('#sDir').value.trim(), categorize: $('#sCat').checked,
     connections: Number($('#sConn').value) || 16, maxParallel: Number($('#sPar').value) || 3, speedLimitKb: Math.max(0, Number($('#sLimit').value) || 0),
     scheduleOn: $('#sSched').checked, scheduleStart: $('#sStart').value || '02:00', scheduleStop: $('#sStop').value || '08:00',
-    intercept: $('#sIntercept').checked, askBefore: $('#sAsk').checked };
+    intercept: $('#sIntercept').checked, askBefore: $('#sAsk').checked,
+    videoQuality: $('#sQuality').value, seed: $('#sSeed').checked, notify: $('#sNotify').checked,
+    autoRetry: $('#sRetry').checked, afterQueue: $('#sAfter').value };
   await call('set_settings', { settings: s });
   $('#setDlg').close();
   toast('Settings saved');
@@ -452,7 +691,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('paste', (e) => {
   if (document.querySelector('dialog[open]') || e.target.matches('input, textarea')) return;
   const text = e.clipboardData.getData('text').trim();
-  if (/^https?:\/\//i.test(text)) { e.preventDefault(); openAdd({ url: text }); }
+  if (/^(https?:\/\/|magnet:)/i.test(text)) { e.preventDefault(); openAdd({ url: text }); }
 });
 window.addEventListener('resize', () => renderDetail());
 
@@ -482,7 +721,32 @@ listen('progress', (e) => {
 });
 listen('add-request', (e) => {
   const b = e.payload;
-  openAdd({ url: b.url, fileName: b.fileName, extra: { referer: b.referer, cookies: b.cookies, userAgent: b.userAgent } });
+  openAdd({ url: b.url, fileName: b.fileName, extra: { referer: b.referer, cookies: b.cookies, userAgent: b.userAgent, kind: b.kind, mime: b.mime, fileName: b.fileName } });
 });
+// First-time download of the video tools: show how far it got.
+listen('tools', (e) => {
+  const el = document.getElementById('toolsMsg');
+  if (el) el.textContent = `${e.payload} (one time only)`;
+});
+let shutTimer = null;
+listen('shutdown-soon', (e) => {
+  let left = Number(e.payload) || 120;
+  $('#shutBanner').hidden = false;
+  clearInterval(shutTimer);
+  const show = () => { $('#shutLeft').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; };
+  show();
+  shutTimer = setInterval(() => { left -= 1; show(); if (left <= 0) clearInterval(shutTimer); }, 1000);
+});
+$('#shutCancel').onclick = async () => {
+  await call('cancel_shutdown');
+  clearInterval(shutTimer);
+  $('#shutBanner').hidden = true;
+  toast('Shutdown cancelled');
+};
 
-call('snapshot').then(applySnapshot);
+call('snapshot').then(async (s) => {
+  applySnapshot(s);
+  // Windows opened Druto with a magnet link or .torrent file.
+  const pending = await invoke('take_pending').catch(() => []);
+  if (pending.length) openAdd({ url: pending.join('\n') });
+});

@@ -23,6 +23,8 @@ pub struct AddBody {
     pub user_agent: Option<String>,
     pub size: Option<u64>,
     pub mime: Option<String>,
+    /// "media" when the extension sends a video page rather than a file.
+    pub kind: Option<String>,
 }
 
 pub async fn serve(m: Arc<Manager>, port: u16) {
@@ -84,13 +86,13 @@ async fn add(State(m): State<Arc<Manager>>, h: HeaderMap, Json(b): Json<AddBody>
         m.add(AddReq {
             url: b.url,
             file_name: b.file_name,
-            dir: None,
-            connections: None,
-            checksum: None,
             start: true,
             referer: b.referer,
             cookies: b.cookies,
             user_agent: b.user_agent,
+            kind: b.kind,
+            mime: b.mime,
+            ..Default::default()
         })
         .map(|_| ())
     };

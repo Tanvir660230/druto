@@ -1,0 +1,24 @@
+:root { --accent: #0e5e4e; --text: #17201c; --muted: #5f6b65; --line: #e1e5e2; --bg: #fff; --soft: #f4f6f5; --danger: #b42318; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --accent: #3fb394; --text: #e6ebe8; --muted: #9aa6a0; --line: #2a322e; --bg: #181d1b; --soft: #202624; --danger: #f2756a; } }
+body { margin: 0; width: 340px; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); }
+header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+header img { border-radius: 5px; }
+.status { margin-left: auto; font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.status.on { color: var(--accent); }
+.status.off { color: var(--danger); }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.row span { flex: 1; display: flex; flex-direction: column; }
+.row small { color: var(--muted); }
+.row input { width: 34px; height: 18px; accent-color: var(--accent); }
+section { padding: 10px 14px 4px; }
+h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; }
+li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--soft); border-radius: 7px; margin-bottom: 6px; }
+li .info { flex: 1; min-width: 0; }
+li .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+li small { color: var(--muted); }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; background: var(--accent); color: #fff; padding: 5px 10px; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+.empty { color: var(--muted); margin: 0 0 8px; }
+.foot { margin: 0; padding: 10px 14px 12px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }

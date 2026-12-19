@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img src="icons/icon-32.png" alt="" width="22" height="22" />
+    <strong>Druto</strong>
+    <span id="status" class="status">Checking…</span>
+  </header>
+  <label class="row">
+    <span>
+      <b>Take over downloads</b>
+      <small>Files you download in this browser go to Druto</small>
+    </span>
+    <input type="checkbox" id="intercept" role="switch" />
+  </label>
+  <section>
+    <h2>Media on this page</h2>
+    <ul id="media"></ul>
+    <p id="mediaEmpty" class="empty" hidden>No video or audio files found yet. Start playing the video, then open this again.</p>
+  </section>
+  <p class="foot">Right-click any link and choose <b>Download with Druto</b>.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

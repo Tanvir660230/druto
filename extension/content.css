@@ -1,0 +1,22 @@
+.druto-grab {
+  all: initial;
+  position: fixed;
+  z-index: 2147483646;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px 6px 9px;
+  border-radius: 7px;
+  background: #0e5e4e;
+  color: #fff;
+  font: 600 12px/1.2 "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-3px);
+  transition: opacity 0.15s, transform 0.15s;
+}
+.druto-grab.show { opacity: 1; pointer-events: auto; transform: none; }
+.druto-grab:hover { background: #0b4d40; }
+.druto-grab svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Druto Download Manager</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h8M18 15v6M15 18h6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-zip" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v2M12 7v2M12 11v2M10 15h4v3h-4z"/></symbol>
+    <symbol id="i-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M9 13h6M9 17h6M14 3v5h5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+  </svg>
+
+  <div class="app">
+    <aside class="side">
+      <div class="brand">
+        <img src="logo.png" alt="" width="28" height="28" />
+        <span>Druto</span>
+      </div>
+      <nav id="filters" aria-label="Filter downloads"></nav>
+      <div class="side-foot">
+        <div class="total-speed"><span class="label">Total speed</span><strong id="totalSpeed">0 B/s</strong></div>
+        <div id="queueHint" class="hint"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="toolbar">
+        <button class="btn primary" id="btnAdd" title="Add a link (Ctrl+N)"><svg><use href="#i-plus"/></svg>Add link</button>
+        <div class="sep"></div>
+        <button class="btn" id="btnResume" title="Resume (Space)"><svg><use href="#i-play"/></svg>Resume</button>
+        <button class="btn" id="btnPause" title="Pause (Space)"><svg><use href="#i-pause"/></svg>Pause</button>
+        <button class="btn" id="btnDelete" title="Delete (Del)"><svg><use href="#i-trash"/></svg>Delete</button>
+        <div class="sep"></div>
+        <button class="btn" id="btnQueue"><svg><use href="#i-queue"/></svg><span>Start queue</span></button>
+        <div class="grow"></div>
+        <label class="search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search downloads" aria-label="Search downloads" /></label>
+        <button class="btn icon" id="btnSettings" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+      </header>
+
+      <section class="list" id="listWrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="c-name">Name</th>
+              <th class="c-size">Size</th>
+              <th class="c-prog">Progress</th>
+              <th class="c-speed">Speed</th>
+              <th class="c-eta">Time left</th>
+              <th class="c-status">Status</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="empty" hidden></div>
+      </section>
+
+      <section class="detail" id="detail" hidden></section>
+    </main>
+  </div>
+
+  <dialog id="addDlg" class="dlg">
+    <form method="dialog" id="addForm">
+      <h2>Add download</h2>
+      <label class="field">
+        <span>Link</span>
+        <textarea id="addUrl" rows="2" placeholder="https://…  (one link per line to add several)" required spellcheck="false"></textarea>
+      </label>
+      <div class="probe" id="addProbe" aria-live="polite"></div>
+      <div class="row2">
+        <label class="field"><span>Save as</span><input id="addName" placeholder="Name from the server" spellcheck="false" /></label>
+        <label class="field"><span>Folder</span>
+          <span class="pick"><input id="addDir" placeholder="Automatic, by file type" spellcheck="false" /><button type="button" class="btn icon" id="addBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
+        </label>
+      </div>
+      <div class="row2">
+        <label class="field"><span>Connections <output id="addConnOut">16</output></span><input id="addConn" type="range" min="1" max="32" value="16" /></label>
+        <label class="field"><span>SHA-256 to check (optional)</span><input id="addHash" placeholder="Paste the hash from the website" spellcheck="false" /></label>
+      </div>
+      <p class="form-error" id="addError" role="alert"></p>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="addCancel">Cancel</button>
+        <button type="button" class="btn" id="addLater"><svg><use href="#i-queue"/></svg>Download later</button>
+        <button type="submit" class="btn primary" id="addStart"><svg><use href="#i-down"/></svg>Start download</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="setDlg" class="dlg">
+    <form method="dialog" id="setForm">
+      <h2>Settings</h2>
+      <h3>Downloads</h3>
+      <label class="field"><span>Save downloads to</span>
+        <span class="pick"><input id="sDir" required spellcheck="false" /><button type="button" class="btn icon" id="sBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
+      </label>
+      <label class="check"><input type="checkbox" id="sCat" /> Put each file type in its own folder (Video, Music, Programs…)</label>
+      <div class="row3">
+        <label class="field"><span>Connections per file</span><input id="sConn" type="number" min="1" max="32" /></label>
+        <label class="field"><span>Downloads at once in the queue</span><input id="sPar" type="number" min="1" max="10" /></label>
+        <label class="field"><span>Speed limit, KB/s (0 = none)</span><input id="sLimit" type="number" min="0" /></label>
+      </div>
+      <h3>Schedule</h3>
+      <label class="check"><input type="checkbox" id="sSched" /> Start the queue automatically every day</label>
+      <div class="row3">
+        <label class="field"><span>Start at</span><input id="sStart" type="time" /></label>
+        <label class="field"><span>Stop at</span><input id="sStop" type="time" /></label>
+      </div>
+      <h3>Browser</h3>
+      <label class="check"><input type="checkbox" id="sIntercept" /> Take over downloads from the browser</label>
+      <label class="check"><input type="checkbox" id="sAsk" /> Show this window before each download from the browser</label>
+      <p class="muted" id="sPortNote"></p>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="setCancel">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delDlg" class="dlg small">
+    <form method="dialog">
+      <h2 id="delTitle">Delete downloads?</h2>
+      <label class="check"><input type="checkbox" id="delFiles" /> Also delete the files from the disk</label>
+      <div class="actions">
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <button value="ok" class="btn danger">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

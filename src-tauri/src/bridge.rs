@@ -1,0 +1,110 @@
+//! Local server the browser extension talks to. It listens on 127.0.0.1 only and
+//! answers browser extensions alone, so web pages cannot add downloads.
+
+use crate::manager::{AddReq, Manager};
+use axum::{
+    extract::State,
+    http::{header, HeaderMap, HeaderValue, StatusCode},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tauri::{Emitter, Manager as _};
+
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AddBody {
+    pub url: String,
+    pub file_name: Option<String>,
+    pub referer: Option<String>,
+    pub cookies: Option<String>,
+    pub user_agent: Option<String>,
+    pub size: Option<u64>,
+    pub mime: Option<String>,
+}
+
+pub async fn serve(m: Arc<Manager>, port: u16) {
+    let app = Router::new()
+        .route("/ping", get(ping).options(preflight))
+        .route("/add", post(add).options(preflight))
+        .with_state(m);
+    match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+        Ok(listener) => {
+            let _ = axum::serve(listener, app).await;
+        }
+        Err(e) => eprintln!("browser bridge could not listen on port {port}: {e}"),
+    }
+}
+
+/// The origin to answer, if the caller is a browser extension.
+fn allowed(h: &HeaderMap) -> Option<String> {
+    match h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+        Some(o) => {
+            let ext = ["chrome-extension://", "moz-extension://", "extension://", "safari-web-extension://"];
+            ext.iter().any(|p| o.starts_with(p)).then(|| o.to_string())
+        }
+        // No Origin: only accept with our own header, which a web page cannot send without a preflight.
+        None => h.contains_key("x-druto").then(|| "*".to_string()),
+    }
+}
+
+fn with_cors(origin: &str, mut r: Response) -> Response {
+    let h = r.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(origin) {
+        h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, v);
+    }
+    h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("content-type, x-druto"));
+    h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, OPTIONS"));
+    r
+}
+
+async fn preflight(h: HeaderMap) -> Response {
+    match allowed(&h) {
+        Some(o) => with_cors(&o, StatusCode::NO_CONTENT.into_response()),
+        None => StatusCode::FORBIDDEN.into_response(),
+    }
+}
+
+async fn ping(State(m): State<Arc<Manager>>, h: HeaderMap) -> Response {
+    let Some(o) = allowed(&h) else { return StatusCode::FORBIDDEN.into_response() };
+    let intercept = m.st.lock().settings.intercept;
+    let body = serde_json::json!({ "app": "Druto", "version": env!("CARGO_PKG_VERSION"), "intercept": intercept });
+    with_cors(&o, Json(body).into_response())
+}
+
+async fn add(State(m): State<Arc<Manager>>, h: HeaderMap, Json(b): Json<AddBody>) -> Response {
+    let Some(o) = allowed(&h) else { return StatusCode::FORBIDDEN.into_response() };
+    let ask = m.st.lock().settings.ask_before;
+    let result = if ask {
+        show_window(&m.app);
+        m.app.emit("add-request", &b).map_err(|e| e.to_string())
+    } else {
+        m.add(AddReq {
+            url: b.url,
+            file_name: b.file_name,
+            dir: None,
+            connections: None,
+            checksum: None,
+            start: true,
+            referer: b.referer,
+            cookies: b.cookies,
+            user_agent: b.user_agent,
+        })
+        .map(|_| ())
+    };
+    let r = match result {
+        Ok(()) => Json(serde_json::json!({ "ok": true })).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": e }))).into_response(),
+    };
+    with_cors(&o, r)
+}
+
+pub fn show_window(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}

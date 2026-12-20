@@ -2,17 +2,41 @@
 //! yt-dlp (reads the video sites), ffmpeg (joins video with sound, makes MP3)
 //! and a JavaScript runtime (YouTube needs one to unlock its video links).
 //! Copies already on the PC are used instead of downloading new ones.
+//! Every download is checked against the SHA-256 its project publishes.
 
 use futures_util::StreamExt;
 use reqwest::Client;
+use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
 
-const YTDLP_URL: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
-const FFMPEG_URL: &str = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip";
-const DENO_URL: &str = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip";
+struct Asset {
+    url: &'static str,
+    sums: &'static str,
+    name: &'static str,
+    label: &'static str,
+}
+
+const YTDLP: Asset = Asset {
+    url: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
+    sums: "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS",
+    name: "yt-dlp.exe",
+    label: "yt-dlp",
+};
+const FFMPEG: Asset = Asset {
+    url: "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip",
+    sums: "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256",
+    name: "ffmpeg-master-latest-win64-gpl-shared.zip",
+    label: "ffmpeg",
+};
+const DENO: Asset = Asset {
+    url: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+    sums: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum",
+    name: "deno-x86_64-pc-windows-msvc.zip",
+    label: "Deno (for YouTube)",
+};
 /// yt-dlp must keep up with the video sites: look for a new version this often.
 const UPDATE_EVERY: Duration = Duration::from_secs(2 * 24 * 3600);
 #[cfg(windows)]
@@ -40,18 +64,42 @@ pub fn command(program: &Path) -> tokio::process::Command {
     c
 }
 
-/// Stops a program and everything it started (yt-dlp starts ffmpeg).
-pub fn kill_tree(pid: u32) {
-    if pid == 0 {
-        return;
+/// Runs a helper to the end inside a job object, so nothing it starts is left
+/// behind when Druto stops waiting for it.
+pub async fn output(mut c: tokio::process::Command, limit: Duration) -> Result<std::process::Output, String> {
+    use tokio::io::AsyncReadExt;
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    let job = crate::winutil::ProcJob::new();
+    let mut child = c.spawn().map_err(|e| format!("Could not run a helper program: {e}"))?;
+    if let Some(j) = &job {
+        j.add(&child);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
+    let mut so = child.stdout.take();
+    let mut se = child.stderr.take();
+    let run = async {
+        let (mut a, mut b) = (Vec::new(), Vec::new());
+        let read_out = async {
+            if let Some(s) = so.as_mut() {
+                let _ = s.read_to_end(&mut a).await;
+            }
+        };
+        let read_err = async {
+            if let Some(s) = se.as_mut() {
+                let _ = s.read_to_end(&mut b).await;
+            }
+        };
+        tokio::join!(read_out, read_err);
+        let status = child.wait().await.map_err(|e| e.to_string())?;
+        Ok::<_, String>(std::process::Output { status, stdout: a, stderr: b })
+    };
+    match tokio::time::timeout(limit, run).await {
+        Ok(r) => r,
+        Err(_) => {
+            if let Some(j) = &job {
+                j.kill();
+            }
+            Err("The site took too long to answer".into())
+        }
     }
 }
 
@@ -65,6 +113,11 @@ impl Tools {
         Self { dir, lock: tokio::sync::Mutex::new(()) }
     }
 
+    /// Whether everything needed for video sites is already here (nothing to download).
+    pub fn ready(&self) -> bool {
+        self.dir.join("yt-dlp.exe").is_file() && self.ffmpeg().is_some() && self.js_runtime().is_some()
+    }
+
     /// Makes sure every helper is there, downloading what is missing.
     /// `report` gets short progress messages for the window.
     pub async fn ensure(&self, client: &Client, report: &(dyn Fn(String) + Send + Sync)) -> Result<Found, String> {
@@ -73,7 +126,7 @@ impl Tools {
 
         let ytdlp = self.dir.join("yt-dlp.exe");
         if !ytdlp.is_file() {
-            fetch(client, YTDLP_URL, &ytdlp, "yt-dlp", report).await?;
+            fetch(client, &YTDLP, &ytdlp, report).await?;
             touch(&self.dir.join("yt-dlp.checked"));
         } else {
             self.update_if_old(&ytdlp, report).await;
@@ -83,7 +136,7 @@ impl Tools {
             Some(p) => p,
             None => {
                 let zip = self.dir.join("ffmpeg.zip");
-                fetch(client, FFMPEG_URL, &zip, "ffmpeg", report).await?;
+                fetch(client, &FFMPEG, &zip, report).await?;
                 report("Unpacking ffmpeg…".into());
                 let tmp = self.dir.join("ffmpeg-unpack");
                 let _ = std::fs::remove_dir_all(&tmp);
@@ -104,13 +157,14 @@ impl Tools {
             Some(args) => args,
             None => {
                 let zip = self.dir.join("deno.zip");
-                fetch(client, DENO_URL, &zip, "Deno (for YouTube)", report).await?;
+                fetch(client, &DENO, &zip, report).await?;
                 report("Unpacking Deno…".into());
                 unzip(&zip, &self.dir).await?;
                 let _ = std::fs::remove_file(&zip);
                 self.js_runtime().ok_or("Deno could not be set up")?
             }
         };
+        crate::log_info!("video tools ready: ffmpeg {}, js {:?}", ffmpeg.display(), js_args);
         Ok(Found { ytdlp, ffmpeg, js_args })
     }
 
@@ -145,10 +199,15 @@ impl Tools {
         touch(&stamp);
     }
 
-    /// Asks yt-dlp to replace itself with the newest version. Best effort.
+    /// Asks yt-dlp to replace itself with the newest version (it checks the
+    /// signature of what it downloads). Best effort.
     pub async fn update(&self, ytdlp: &Path) {
-        let run = command(ytdlp).arg("-U").output();
-        let _ = tokio::time::timeout(Duration::from_secs(90), run).await;
+        let mut c = command(ytdlp);
+        c.arg("-U");
+        match output(c, Duration::from_secs(90)).await {
+            Ok(o) => crate::log_info!("yt-dlp -U: {}", String::from_utf8_lossy(&o.stdout).lines().last().unwrap_or("")),
+            Err(e) => crate::log_warn!("yt-dlp -U failed: {e}"),
+        }
     }
 }
 
@@ -178,24 +237,50 @@ async fn unzip(zip: &Path, into: &Path) -> Result<(), String> {
         .map(|r| PathBuf::from(r).join("System32").join("tar.exe"))
         .filter(|p| p.is_file())
         .unwrap_or_else(|| PathBuf::from("tar.exe"));
-    let out = command(&tar)
-        .arg("-xf")
-        .arg(zip)
-        .arg("-C")
-        .arg(into)
-        .output()
-        .await
-        .map_err(|e| format!("Could not unpack {}: {e}", zip.display()))?;
+    let mut c = command(&tar);
+    c.arg("-xf").arg(zip).arg("-C").arg(into);
+    let out = output(c, Duration::from_secs(300)).await.map_err(|e| format!("Could not unpack {}: {e}", zip.display()))?;
     if !out.status.success() {
         return Err(format!("Could not unpack {}: {}", zip.display(), String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(())
 }
 
-async fn fetch(client: &Client, url: &str, dest: &Path, label: &str, report: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+/// The SHA-256 a checksum file gives for `name`. Reads both the usual
+/// "hash  name" lines and PowerShell's "Hash : …" report (Deno uses that).
+pub fn expected_hash(sums: &str, name: &str) -> Option<String> {
+    let is_hash = |t: &str| t.len() == 64 && t.chars().all(|c| c.is_ascii_hexdigit());
+    for line in sums.lines() {
+        let mut parts = line.split_whitespace();
+        if let (Some(h), Some(n)) = (parts.next(), parts.next()) {
+            if is_hash(h) && n.trim_start_matches('*').eq_ignore_ascii_case(name) {
+                return Some(h.to_ascii_lowercase());
+            }
+        }
+    }
+    // A file for one asset only: its single hash.
+    let all: Vec<&str> = sums.split(|c: char| !c.is_ascii_hexdigit()).filter(|t| is_hash(t)).collect();
+    (all.len() == 1).then(|| all[0].to_ascii_lowercase())
+}
+
+async fn fetch(client: &Client, a: &Asset, dest: &Path, report: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+    let label = a.label;
     report(format!("Getting {label}, needed once…"));
+    crate::log_info!("downloading helper {label}");
+    let sums = client
+        .get(a.sums)
+        .timeout(Duration::from_secs(60))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("Could not download {label}: {e}"))?
+        .text()
+        .await
+        .map_err(|e| format!("Could not download {label}: {e}"))?;
+    let want = expected_hash(&sums, a.name).ok_or_else(|| format!("Could not check {label}: its checksum list has no entry for it"))?;
+
     let resp = client
-        .get(url)
+        .get(a.url)
         .send()
         .await
         .and_then(|r| r.error_for_status())
@@ -203,6 +288,7 @@ async fn fetch(client: &Client, url: &str, dest: &Path, label: &str, report: &(d
     let total = resp.content_length();
     let tmp = dest.with_extension("download");
     let mut file = tokio::fs::File::create(&tmp).await.map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
     let mut got = 0u64;
     let mut last_pct = u64::MAX;
     let mut stream = resp.bytes_stream();
@@ -212,6 +298,7 @@ async fn fetch(client: &Client, url: &str, dest: &Path, label: &str, report: &(d
         .map_err(|_| format!("Downloading {label} stalled"))?
     {
         let chunk = chunk.map_err(|e| format!("Could not download {label}: {e}"))?;
+        hasher.update(&chunk);
         file.write_all(&chunk).await.map_err(|e| format!("Could not save {label}: {e}"))?;
         got += chunk.len() as u64;
         if let Some(t) = total.filter(|t| *t > 0) {
@@ -224,9 +311,29 @@ async fn fetch(client: &Client, url: &str, dest: &Path, label: &str, report: &(d
     }
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
-    if total.is_some_and(|t| t != got) {
+    let have = hex::encode(hasher.finalize());
+    if total.is_some_and(|t| t != got) || have != want {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!("The {label} download was cut short. Try again."));
+        crate::log_warn!("{label}: checksum mismatch (got {have}, want {want}, {got} bytes)");
+        return Err(format!("The {label} download did not match its published checksum, so Druto did not use it. Try again."));
     }
     std::fs::rename(&tmp, dest).map_err(|e| format!("Could not save {label}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_both_checksum_formats() {
+        let sums = "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6  yt-dlp.exe\n\
+                    1111111111111111111111111111111111111111111111111111111111111111  yt-dlp_x86.exe\n";
+        assert_eq!(expected_hash(sums, "yt-dlp.exe").unwrap(), "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6");
+        assert_eq!(expected_hash(sums, "missing.exe"), None);
+        let deno = "Algorithm : SHA256\r\nHash      : EFDEB5D780FABA02B4AF2DDDAAAE6B360C188F97F0E43774DF56E0240B7AEADE\r\nPath      : C:\\a\\deno\\deno\\target\\release\\deno-x86_64-pc-windows-msvc.zip\r\n";
+        assert_eq!(
+            expected_hash(deno, "deno-x86_64-pc-windows-msvc.zip").unwrap(),
+            "efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade"
+        );
+    }
 }

@@ -37,6 +37,8 @@ pub struct TJob {
     pub phase: Mutex<Option<String>>,
     pub files_done: Mutex<Vec<u64>>,
     pub meta: Mutex<Option<Meta>>,
+    /// The folder the torrent saves into, once chosen (kept for resuming).
+    pub out: Mutex<Option<PathBuf>>,
 }
 
 impl TJob {
@@ -147,6 +149,7 @@ impl Torrents {
         id: &str,
         src: Source,
         dir: &Path,
+        saved_out: Option<&Path>,
         only_files: &[usize],
         seed: bool,
     ) -> Result<End, String> {
@@ -169,7 +172,11 @@ impl Torrents {
         };
         let meta = meta_from_bytes(&bytes)?;
         let real_files = meta.files.iter().filter(|f| !f.name.is_empty()).count();
-        let out = if real_files > 1 { dir.join(crate::engine::sanitize(&meta.name)) } else { dir.to_path_buf() };
+        let out = match saved_out {
+            Some(o) => o.to_path_buf(),
+            None => fresh_out(dir, &meta),
+        };
+        *job.out.lock() = Some(out.clone());
         let target = if real_files > 1 {
             out.clone()
         } else {
@@ -299,6 +306,46 @@ fn meta_of<B: AsRef<[u8]>>(info_hash: String, info: &librqbit::ValidatedTorrentM
     Meta { info_hash, name, files, size }
 }
 
+/// The folder a new torrent saves into: its own folder when it has several
+/// files, else `dir` itself. When any of its files' names is already taken there,
+/// it gets a fresh folder instead, so a file the user already has is never
+/// checked against the torrent and overwritten.
+pub fn fresh_out(dir: &Path, meta: &Meta) -> PathBuf {
+    let names: Vec<&str> = meta.files.iter().filter(|f| !f.name.is_empty()).map(|f| f.name.as_str()).collect();
+    let folder = crate::engine::sanitize(&meta.name);
+    // One file: its folder is named without the file's extension ("debian-12/debian-12.iso").
+    let folder = if names.len() <= 1 { crate::engine::split_ext(&folder).0 } else { folder };
+    let folder = if folder.is_empty() { "Torrent".to_string() } else { folder };
+    let free = |out: &Path| names.iter().all(|n| !out.join(n).exists());
+    if names.len() <= 1 && free(dir) {
+        return dir.to_path_buf();
+    }
+    (0..10_000)
+        .map(|i| crate::winutil::numbered(dir, &folder, i))
+        .find(|o| if names.len() > 1 { !o.exists() } else { !o.is_file() && free(o) })
+        .unwrap_or_else(|| dir.join(folder))
+}
+
+/// Deletes the files a torrent downloaded into `out` (only its own files, never
+/// anything else the user put there), then the folders it left empty.
+pub fn delete_files(out: &Path, files: &[TorrentFile], whole_folder_is_ours: bool) {
+    for f in files.iter().filter(|f| !f.name.is_empty()) {
+        let p = out.join(&f.name);
+        let _ = std::fs::remove_file(&p);
+        // Empty sub-folders of the torrent.
+        let mut d = p.parent().map(|x| x.to_path_buf());
+        while let Some(dir) = d {
+            if !dir.starts_with(out) || dir == out || std::fs::remove_dir(&dir).is_err() {
+                break;
+            }
+            d = dir.parent().map(|x| x.to_path_buf());
+        }
+    }
+    if whole_folder_is_ours {
+        let _ = std::fs::remove_dir(out);
+    }
+}
+
 fn bps(limit: u64) -> Option<NonZeroU32> {
     NonZeroU32::new(limit.min(u32::MAX as u64) as u32)
 }
@@ -362,7 +409,7 @@ mod tests {
         // Download a part, pause.
         let job = TJob::default();
         let (r, _) = tokio::join!(
-            t.run(&job, &session, "test", Source::Bytes(bytes.clone()), &out, &[], false),
+            t.run(&job, &session, "test", Source::Bytes(bytes.clone()), &out, None, &[], false),
             watch(&job, 60 * 1048576, Duration::from_secs(150))
         );
         assert!(matches!(r.unwrap(), End::Stopped));
@@ -373,7 +420,7 @@ mod tests {
         // Resume: it must carry on from there, not start over.
         let job2 = TJob::default();
         let (r, _) = tokio::join!(
-            t.run(&job2, &session, "test", Source::Bytes(bytes.clone()), &out, &[], false),
+            t.run(&job2, &session, "test", Source::Bytes(bytes.clone()), &out, None, &[], false),
             watch(&job2, first + 20 * 1048576, Duration::from_secs(90))
         );
         assert!(matches!(r.unwrap(), End::Stopped));
@@ -383,5 +430,43 @@ mod tests {
 
         t.forget("test", Some(&meta.info_hash), true).await;
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod folder_tests {
+    use super::*;
+
+    fn meta(name: &str, files: &[&str]) -> Meta {
+        Meta {
+            info_hash: String::new(),
+            name: name.into(),
+            files: files.iter().map(|f| TorrentFile { name: f.to_string(), size: 1, done: 0, selected: true }).collect(),
+            size: files.len() as u64,
+        }
+    }
+
+    /// A user's own file with the same name as the torrent's is never touched.
+    #[test]
+    fn never_reuses_a_users_file() {
+        let dir = std::env::temp_dir().join(format!("druto-tout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Album")).unwrap();
+        std::fs::write(dir.join("x.iso"), "mine").unwrap();
+        assert_eq!(fresh_out(&dir, &meta("y.iso", &["y.iso"])), dir, "free name: saved straight into the folder");
+        assert_eq!(fresh_out(&dir, &meta("x.iso", &["x.iso"])), dir.join("x"), "taken name: a folder of its own");
+        assert_eq!(fresh_out(&dir, &meta("Album", &["a.mp3", "b.mp3"])), dir.join("Album (1)"));
+        // Deleting a torrent's files leaves everything else alone.
+        let out = dir.join("Album (1)");
+        std::fs::create_dir_all(out.join("cd1")).unwrap();
+        std::fs::write(out.join("cd1").join("a.mp3"), "t").unwrap();
+        std::fs::write(out.join("b.mp3"), "t").unwrap();
+        std::fs::write(dir.join("Album").join("keep.txt"), "mine").unwrap();
+        let files = meta("Album", &["cd1/a.mp3", "b.mp3"]).files;
+        delete_files(&out, &files, true);
+        assert!(!out.exists(), "the torrent's folder is gone");
+        assert!(dir.join("Album").join("keep.txt").exists());
+        assert!(dir.join("x.iso").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

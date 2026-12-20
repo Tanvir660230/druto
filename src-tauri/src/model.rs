@@ -76,6 +76,8 @@ pub struct Download {
     pub segments: Vec<Segment>,
     pub validator: Option<String>,
     pub referer: Option<String>,
+    /// The browser's cookies for this link. Saved encrypted (DPAPI), only until it finishes.
+    #[serde(with = "crate::winutil::secret", default)]
     pub cookies: Option<String>,
     pub user_agent: Option<String>,
     pub connections: u32,
@@ -102,6 +104,12 @@ pub struct Download {
     /// Network failures retried by themselves so far.
     #[serde(default)]
     pub auto_retries: u32,
+    /// "Start now": runs even when the downloads-at-once limit is reached.
+    #[serde(default)]
+    pub forced: bool,
+    /// Torrents: the folder chosen on the first start, kept so resuming finds the files.
+    #[serde(default)]
+    pub out_dir: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -128,6 +136,20 @@ pub struct Settings {
     pub video_quality: String,
     /// Try failed downloads again by themselves when the network was the problem.
     pub auto_retry: bool,
+    /// Closing the window keeps Druto in the tray (true) or quits it (false).
+    pub close_to_tray: bool,
+    /// Look for a new version of Druto once a day.
+    pub auto_update: bool,
+    /// "en", "bn", or "" to follow Windows.
+    pub language: String,
+    /// Offer to download links copied anywhere on the PC.
+    pub clipboard_watch: bool,
+    /// The welcome screen was seen.
+    pub onboarded: bool,
+    /// The "Druto is still running in the tray" tip was shown.
+    pub tray_tip_shown: bool,
+    /// "system", "light" or "dark".
+    pub theme: String,
 }
 
 impl Default for Settings {
@@ -153,6 +175,13 @@ impl Default for Settings {
             after_queue: "nothing".into(),
             video_quality: "1080".into(),
             auto_retry: true,
+            close_to_tray: true,
+            auto_update: true,
+            language: String::new(),
+            clipboard_watch: false,
+            onboarded: false,
+            tray_tip_shown: false,
+            theme: "system".into(),
         }
     }
 }
@@ -178,6 +207,25 @@ pub fn is_torrent_source(s: &str) -> bool {
     lower.starts_with("magnet:")
         || lower.split(['?', '#']).next().unwrap_or("").ends_with(".torrent")
         || (t.len() == 40 && t.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// A copied link worth offering to download (clipboard watch): torrents and
+/// links to programs, archives, videos, music and books. Not web pages.
+pub fn looks_downloadable(url: &str) -> bool {
+    let u = url.trim();
+    if u.to_ascii_lowercase().starts_with("magnet:") {
+        return true;
+    }
+    if !(u.starts_with("http://") || u.starts_with("https://")) {
+        return false;
+    }
+    let path = u.split(['?', '#']).next().unwrap_or("");
+    let name = path.rsplit('/').next().unwrap_or("");
+    if !name.contains('.') {
+        return false;
+    }
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    matches!(category_of(name).as_str(), "Video" | "Music" | "Compressed" | "Programs") || matches!(ext.as_str(), "pdf" | "epub" | "torrent")
 }
 
 /// Pages Druto hands to yt-dlp instead of downloading the page itself.
@@ -273,5 +321,11 @@ mod tests {
         assert!(is_protected("https://www.netflix.com/watch/1"));
         assert!(!is_protected("https://www.youtube.com/watch?v=1"));
         assert!(!is_protected("https://www.apple.com/iphone"));
+        assert!(looks_downloadable("https://example.com/files/setup.exe?token=1"));
+        assert!(looks_downloadable("magnet:?xt=urn:btih:abc"));
+        assert!(looks_downloadable("https://x.org/a/book.pdf"));
+        assert!(!looks_downloadable("https://example.com/page.html"));
+        assert!(!looks_downloadable("https://example.com/about"));
+        assert!(!looks_downloadable("just some text.zip"));
     }
 }

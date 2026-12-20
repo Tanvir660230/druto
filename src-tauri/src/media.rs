@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
-    sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::Duration,
 };
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -56,7 +56,8 @@ pub struct MediaJob {
     pub total: AtomicU64,
     pub speed: AtomicU64,
     pub phase: Mutex<Option<String>>,
-    pid: AtomicU32,
+    /// yt-dlp and everything it started (ffmpeg): killed together.
+    procs: Mutex<Option<std::sync::Arc<crate::winutil::ProcJob>>>,
 }
 
 impl MediaJob {
@@ -65,7 +66,9 @@ impl MediaJob {
     }
     pub fn halt(&self) {
         self.stop.store(true, Ordering::SeqCst);
-        tools::kill_tree(self.pid.load(Ordering::SeqCst));
+        if let Some(j) = self.procs.lock().as_ref() {
+            j.kill();
+        }
     }
 }
 
@@ -109,10 +112,7 @@ pub async fn probe(found: &Found, url: &str, whole_playlist: bool) -> Result<Med
     c.arg(if whole_playlist { "--yes-playlist" } else { "--no-playlist" });
     c.args(&found.js_args);
     c.arg("--").arg(url);
-    let out = tokio::time::timeout(Duration::from_secs(90), c.stdin(Stdio::null()).output())
-        .await
-        .map_err(|_| "The site took too long to answer".to_string())?
-        .map_err(|e| format!("Could not run yt-dlp: {e}"))?;
+    let out = tools::output(c, Duration::from_secs(90)).await?;
     if !out.status.success() {
         return Err(friendly_error(&String::from_utf8_lossy(&out.stderr)));
     }
@@ -241,11 +241,24 @@ pub enum End {
     Stopped,
 }
 
-/// Downloads one video or song. Returns where the finished file is.
-pub async fn download(job: &MediaJob, found: &Found, url: &str, fmt: &str, dir: &Path, title: &str, referer: Option<&str>) -> Result<End, String> {
-    std::fs::create_dir_all(dir).map_err(|e| format!("Could not create the folder {}: {e}", dir.display()))?;
-    let marker = std::env::temp_dir().join(format!("druto-{}.path", uuid::Uuid::new_v4()));
-    let size_file = marker.with_extension("size");
+/// The hidden folder a video is downloaded in until it is finished. Each
+/// download has its own, so two videos with the same title never share their
+/// unfinished pieces, and deleting a download removes every piece of it.
+pub fn work_dir(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!(".druto-{}", id.split('-').next().unwrap_or(id)))
+}
+
+/// Downloads one video or song into `work` (see [`work_dir`]). Returns where the finished file is.
+pub async fn download(job: &MediaJob, found: &Found, url: &str, fmt: &str, work: &Path, title: &str, referer: Option<&str>) -> Result<End, String> {
+    let fresh = !work.exists();
+    std::fs::create_dir_all(work).map_err(|e| format!("Could not create the folder {}: {e}", work.display()))?;
+    if fresh {
+        crate::winutil::hide(work);
+    }
+    let dir = work;
+    let marker = work.join("druto.path");
+    let size_file = work.join("druto.size");
+    let _ = std::fs::remove_file(&marker);
     let mut c = tools::command(&found.ytdlp);
     c.args(["--ignore-config", "--newline", "--no-colors", "--progress", "--no-playlist", "--no-mtime", "--windows-filenames"]);
     c.args(["--retries", "15", "--fragment-retries", "15", "--concurrent-fragments", "4"]);
@@ -267,7 +280,14 @@ pub async fn download(job: &MediaJob, found: &Found, url: &str, fmt: &str, dir: 
     c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
     let mut child = c.spawn().map_err(|e| format!("Could not run yt-dlp: {e}"))?;
-    job.pid.store(child.id().unwrap_or(0), Ordering::SeqCst);
+    if let Some(j) = crate::winutil::ProcJob::new() {
+        j.add(&child);
+        *job.procs.lock() = Some(std::sync::Arc::new(j));
+    }
+    // Paused while yt-dlp was starting.
+    if job.stop.load(Ordering::SeqCst) {
+        job.halt();
+    }
     let mut out = BufReader::new(child.stdout.take().ok_or("no output from yt-dlp")?).lines();
     let mut err = BufReader::new(child.stderr.take().ok_or("no output from yt-dlp")?).lines();
 
@@ -316,14 +336,17 @@ pub async fn download(job: &MediaJob, found: &Found, url: &str, fmt: &str, dir: 
             },
             _ = tick.tick() => {
                 if job.stop.load(Ordering::SeqCst) {
-                    tools::kill_tree(job.pid.load(Ordering::SeqCst));
+                    job.halt();
                     let _ = child.start_kill();
                 }
             }
         }
     }
     let status = child.wait().await.map_err(|e| e.to_string())?;
-    job.pid.store(0, Ordering::SeqCst);
+    // ffmpeg may still be finishing up inside the job: end it before touching the files.
+    if let Some(j) = job.procs.lock().take() {
+        j.kill();
+    }
     let printed = std::fs::read_to_string(&marker).ok();
     let _ = std::fs::remove_file(&marker);
     let _ = std::fs::remove_file(&size_file);

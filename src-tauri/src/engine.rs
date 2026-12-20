@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::File,
     io::{self, Read},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         Arc,
@@ -671,18 +671,29 @@ pub fn ensure_ext(name: String, mime: Option<&str>) -> String {
     format!("{name}.{ext}")
 }
 
-/// A path in `dir` for `name` that is not taken yet: "name (1).ext", "name (2).ext", ...
-pub fn unique_path(dir: &Path, name: &str) -> std::path::PathBuf {
-    let taken = |p: &Path| p.exists() || Path::new(&format!("{}.druto", p.display())).exists();
-    let first = dir.join(name);
-    if !taken(&first) {
-        return first;
+/// The unfinished file of a download: "name.ext.druto".
+pub fn part_of(fin: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.druto", fin.display()))
+}
+
+/// Claims a file name in `dir` for a new download by creating its part file
+/// with `create_new`, which Windows does atomically: two downloads started at the
+/// same moment can never end up writing into the same file. Takes "name (1).ext",
+/// "name (2).ext"… when the name is used by a file or another download.
+/// Returns the final path (without ".druto").
+pub fn reserve(dir: &Path, name: &str) -> io::Result<PathBuf> {
+    for i in 0..10_000 {
+        let fin = crate::winutil::numbered(dir, name, i);
+        if fin.exists() {
+            continue;
+        }
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(part_of(&fin)) {
+            Ok(_) => return Ok(fin),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
     }
-    let (stem, ext) = split_ext(name);
-    (1..10_000)
-        .map(|i| dir.join(format!("{stem} ({i}){ext}")))
-        .find(|p| !taken(p))
-        .unwrap_or(first)
+    Err(io::Error::other("no free file name"))
 }
 
 pub fn sha256_file(path: &Path) -> Result<String, String> {
@@ -880,6 +891,34 @@ mod tests {
             let _ = std::fs::remove_file(&path);
             eprintln!("{conns:>2} connection(s): {:.2} MB/s", got as f64 / 15.0 / 1048576.0);
         }
+    }
+
+    /// The bug from the audit: two files with the same name started together wrote
+    /// into one part file. Sixteen threads claim the same name at once: every one
+    /// must get its own file.
+    #[test]
+    fn same_name_downloads_never_share_a_file() {
+        let dir = std::env::temp_dir().join(format!("druto-reserve-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("same.bin"), b"an older file the user has").unwrap();
+        let barrier = Arc::new(std::sync::Barrier::new(16));
+        let handles: Vec<_> = (0..16)
+            .map(|_| {
+                let (d, b) = (dir.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    b.wait();
+                    reserve(&d, "same.bin").unwrap()
+                })
+            })
+            .collect();
+        let mut got: Vec<PathBuf> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        got.sort();
+        got.dedup();
+        assert_eq!(got.len(), 16, "every download needs its own file");
+        assert!(!got.contains(&dir.join("same.bin")), "an existing file is never reused");
+        assert!(got.iter().all(|f| part_of(f).is_file()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -7,13 +7,17 @@ use crate::media::{self, MediaJob};
 use crate::model::*;
 use crate::tools::Tools;
 use crate::torrent::{self, Source, TJob, Torrents};
+use crate::winutil;
 use parking_lot::Mutex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
-    sync::{atomic::Ordering, Arc},
+    sync::{
+        atomic::{AtomicI32, AtomicU32, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 use tauri::{AppHandle, Emitter, Manager as _};
@@ -112,6 +116,14 @@ pub struct Manager {
     path: PathBuf,
     pub tools: Tools,
     pub torrents: Torrents,
+    /// The window's language ("en" or "bn"), for notifications.
+    pub lang: Mutex<String>,
+    /// Downloads the browser sent while "show this window first" is on, waiting for the window.
+    pub requests: Mutex<VecDeque<crate::bridge::AddBody>>,
+    notes: Mutex<HashMap<i32, String>>,
+    next_note: AtomicI32,
+    /// The port the browser bridge really listens on (the next free one if the usual is taken).
+    pub port: AtomicU32,
 }
 
 enum Outcome {
@@ -148,6 +160,20 @@ fn magnet_name(m: &str) -> Option<String> {
         .map(|v| percent_encoding::percent_decode_str(&v.replace('+', " ")).decode_utf8_lossy().to_string())
         .map(|n| engine::sanitize(&n))
         .filter(|n| !n.is_empty())
+}
+
+/// The folder a torrent's files are in.
+fn torrent_out(d: &Download) -> PathBuf {
+    if let Some(o) = &d.out_dir {
+        return PathBuf::from(o);
+    }
+    // Saved before Druto remembered the folder: work it out the way it was chosen then.
+    let multi = d.torrent_files.iter().filter(|f| !f.name.is_empty()).count() > 1;
+    if multi {
+        Path::new(&d.dir).join(engine::sanitize(&d.file_name))
+    } else {
+        PathBuf::from(&d.dir)
+    }
 }
 
 fn in_window(hm: &str, start: &str, stop: &str) -> bool {
@@ -211,7 +237,21 @@ impl Manager {
             path,
             tools: Tools::new(local.join("tools")),
             torrents: Torrents::new(dir),
+            lang: Mutex::new("en".into()),
+            requests: Mutex::new(VecDeque::new()),
+            notes: Mutex::new(HashMap::new()),
+            next_note: AtomicI32::new(1),
+            port: AtomicU32::new(0),
         })
+    }
+
+    /// Saves the list before Druto quits, with running downloads still marked
+    /// running so they carry on next time. Helper programs (yt-dlp, ffmpeg) sit in
+    /// job objects that Windows ends together with Druto.
+    pub fn shutdown(&self) {
+        self.st.lock().dirty = true;
+        self.save_if_dirty();
+        crate::log_info!("quit");
     }
 
     pub fn start_loops(self: &Arc<Self>) {
@@ -221,12 +261,18 @@ impl Manager {
             loop {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 i += 1;
-                m.tick();
-                if i % 6 == 0 {
-                    m.save_if_dirty();
-                }
-                if i % 20 == 1 {
-                    m.schedule();
+                // Progress, saving and the schedule must keep going even after a bug in one of them.
+                let step = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    m.tick();
+                    if i % 6 == 0 {
+                        m.save_if_dirty();
+                    }
+                    if i % 20 == 1 {
+                        m.schedule();
+                    }
+                }));
+                if step.is_err() {
+                    crate::log_warn!("the 500 ms loop hit an internal error and carried on");
                 }
             }
         });
@@ -315,6 +361,14 @@ impl Manager {
                     });
                 }
                 st.dirty = true;
+            }
+            // Remember the folder a torrent chose, so resuming (even after a crash) finds its files.
+            for (id, live) in st.jobs.iter() {
+                let Live::Torrent(j) = live else { continue };
+                let Some(o) = j.out.lock().clone() else { continue };
+                if let Some(d) = st.downloads.iter_mut().find(|d| &d.id == id && d.out_dir.is_none()) {
+                    d.out_dir = Some(o.to_string_lossy().to_string());
+                }
             }
         }
         if list_changed {
@@ -442,6 +496,8 @@ impl Manager {
                 torrent_files: vec![],
                 only_files: req.only_files.unwrap_or_default(),
                 auto_retries: 0,
+                forced: false,
+                out_dir: None,
             });
         }
         self.mark();
@@ -449,28 +505,38 @@ impl Manager {
         Ok(id)
     }
 
-    /// Starts waiting downloads while there are free slots. Downloads the user
-    /// started directly do not wait for the queue.
+    /// Starts waiting downloads while there are free slots.
+    ///
+    /// "Downloads at once" is one limit for everything, so adding a playlist of
+    /// 200 videos or pasting 50 links never starts them all together. Downloads
+    /// the user started go first and do not need the queue to be running; queued
+    /// ones fill the slots left while the queue runs; "Start now" skips the limit.
     pub fn pump(self: &Arc<Self>) {
         let mut start = vec![];
         {
             let mut guard = self.st.lock();
             let st = &mut *guard;
-            let mut running = st.downloads.iter().filter(|d| d.status == Status::Running && !d.immediate).count() as u32;
+            let mut running = st.downloads.iter().filter(|d| d.status == Status::Running).count() as u32;
             let max = st.settings.max_parallel.max(1);
             let queue = st.queue_running;
             let jobs = &st.jobs;
             let mut queued_any = false;
             // A download whose old connections are still closing waits; its run calls pump again when done.
-            for d in st.downloads.iter_mut().filter(|d| d.status == Status::Waiting && !jobs.contains_key(&d.id)) {
-                if d.immediate {
-                    d.status = Status::Running;
-                    start.push(d.id.clone());
-                } else if queue && running < max {
+            let ready = |d: &Download| d.status == Status::Waiting && !jobs.contains_key(&d.id);
+            for pass in 0..3 {
+                for d in st.downloads.iter_mut().filter(|d| ready(d)) {
+                    let go = match pass {
+                        0 => d.forced,
+                        1 => d.immediate && running < max,
+                        _ => queue && !d.immediate && running < max,
+                    };
+                    if !go {
+                        continue;
+                    }
                     running += 1;
                     d.status = Status::Running;
                     start.push(d.id.clone());
-                    queued_any = true;
+                    queued_any |= pass == 2;
                 }
             }
             if queued_any {
@@ -482,8 +548,32 @@ impl Manager {
         }
         self.mark();
         for id in start {
-            tauri::async_runtime::spawn(self.clone().run(id));
+            let m = self.clone();
+            tauri::async_runtime::spawn(async move {
+                // A bug inside one download ends that download, not Druto.
+                let inner = tauri::async_runtime::spawn(m.clone().run(id.clone()));
+                if let Err(e) = inner.await {
+                    m.crashed(&id, &e.to_string());
+                }
+            });
         }
+    }
+
+    fn crashed(self: &Arc<Self>, id: &str, why: &str) {
+        crate::log_warn!("download {id} hit an internal error: {why}");
+        {
+            let mut st = self.st.lock();
+            st.jobs.remove(id);
+            st.speed.remove(id);
+            if let Some(d) = st.downloads.iter_mut().find(|d| d.id == id) {
+                d.status = Status::Failed;
+                d.forced = false;
+                d.error = Some("Druto hit an internal problem with this download. Press Resume to try again; if it happens again, please report it (Settings › Report a problem).".into());
+            }
+            st.dirty = true;
+        }
+        self.emit_list();
+        self.pump();
     }
 
     async fn run(self: Arc<Self>, id: String) {
@@ -503,6 +593,12 @@ impl Manager {
             st.speed.remove(&id);
             let s = st.settings.clone();
             if let Some(d) = st.downloads.iter_mut().find(|d| d.id == id) {
+                d.forced = false;
+                match &res {
+                    Ok(Outcome::Done) => crate::log_info!("done: {} ({:?} bytes, {:?})", crate::logx::site(&d.url), d.size, d.kind),
+                    Ok(Outcome::Stopped) => crate::log_info!("stopped: {}", crate::logx::site(&d.url)),
+                    Err(e) => crate::log_warn!("failed: {} ({:?}): {e}", crate::logx::site(&d.url), d.kind),
+                }
                 match res {
                     Ok(Outcome::Done) => {
                         d.status = Status::Done;
@@ -512,7 +608,7 @@ impl Manager {
                         d.error = None;
                         d.auto_retries = 0;
                         if s.notify {
-                            notify = Some(("Download finished".to_string(), d.file_name.clone()));
+                            notify = Some((true, d.file_name.clone()));
                         }
                     }
                     Ok(Outcome::Stopped) => {
@@ -533,7 +629,7 @@ impl Manager {
                         } else {
                             d.error = Some(e);
                             if s.notify {
-                                notify = Some(("Download failed".to_string(), d.file_name.clone()));
+                                notify = Some((false, d.file_name.clone()));
                             }
                         }
                     }
@@ -541,8 +637,8 @@ impl Manager {
             }
             st.dirty = true;
         }
-        if let Some((title, body)) = notify {
-            self.notify(&title, &body);
+        if let Some((ok, name)) = notify {
+            self.notify(&id, ok, &name);
         }
         if let Some((wait, n)) = retry {
             let m = self.clone();
@@ -573,7 +669,9 @@ impl Manager {
         self.pump();
     }
 
-    fn notify(&self, title: &str, body: &str) {
+    /// A Windows notification for a finished or failed download. Clicking a
+    /// finished one opens the file; its buttons open the file or its folder.
+    fn notify(&self, id: &str, ok: bool, name: &str) {
         // Only when the window is not already in front of the user.
         let looking = self
             .app
@@ -583,8 +681,26 @@ impl Manager {
         if looking {
             return;
         }
+        let bn = self.lang.lock().starts_with("bn");
+        let title = match (ok, bn) {
+            (true, false) => "Download finished",
+            (true, true) => "ডাউনলোড শেষ",
+            (false, false) => "Download failed",
+            (false, true) => "ডাউনলোড হয়নি",
+        };
+        let nid = self.next_note.fetch_add(1, Ordering::Relaxed);
+        self.notes.lock().insert(nid, id.to_string());
         use tauri_plugin_notification::NotificationExt;
-        let _ = self.app.notification().builder().title(title).body(body).show();
+        let mut b = self.app.notification().builder().id(nid).title(title).body(name);
+        if ok {
+            b = b.action_type_id(if bn { "done-bn" } else { "done" });
+        }
+        let _ = b.show();
+    }
+
+    /// The download a notification was about.
+    pub fn note_target(&self, nid: i32) -> Option<String> {
+        self.notes.lock().get(&nid).cloned()
     }
 
     /// Registers a running download so the window can follow it. Returns false
@@ -656,11 +772,14 @@ impl Manager {
 
         std::fs::create_dir_all(&d.dir).map_err(|e| format!("Could not create the folder {}: {e}", d.dir))?;
         if d.part_path.is_none() {
-            let fin = engine::unique_path(Path::new(&d.dir), &d.file_name);
+            // Creates the part file at once, so no other download can take this name.
+            let fin = engine::reserve(Path::new(&d.dir), &d.file_name).map_err(|e| format!("Could not create the file: {e}"))?;
             if let Some(n) = fin.file_name() {
                 d.file_name = n.to_string_lossy().to_string();
             }
-            d.part_path = Some(format!("{}.druto", fin.display()));
+            d.part_path = Some(engine::part_of(&fin).to_string_lossy().to_string());
+            let part = d.part_path.clone();
+            self.set_field(id, move |x| x.part_path = part);
         }
         let part = PathBuf::from(d.part_path.clone().unwrap_or_default());
         if (!part.exists() && d.segments.iter().any(|s| s.done > 0)) || !d.resumable {
@@ -693,6 +812,11 @@ impl Manager {
 
         let job = Arc::new(Job::new(d.segments.clone(), file));
         if !self.register(id, Live::Http(job.clone()), Some(&d)) {
+            if self.get(id).is_none() {
+                // Deleted while it was starting: leave nothing behind.
+                drop(job);
+                let _ = std::fs::remove_file(&part);
+            }
             return Ok(Outcome::Stopped);
         }
         self.emit_list();
@@ -737,7 +861,7 @@ impl Manager {
         let len = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
         match d.size {
             Some(sz) if got != sz || len != sz => {
-                return Err(format!("Size check failed: expected {sz} bytes, got {got}. Use Restart."));
+                return Err(format!("Size check failed: the server said {sz} bytes, Druto received {got} and the file on disk has {len}. Use Restart."));
             }
             None => d.size = Some(got),
             _ => {}
@@ -753,11 +877,10 @@ impl Manager {
                 return Err(format!("SHA-256 does not match: the file is damaged or different. Got {have}"));
             }
         }
-        let mut fin = PathBuf::from(part.to_string_lossy().trim_end_matches(".druto"));
-        if fin.exists() {
-            fin = engine::unique_path(Path::new(&d.dir), &d.file_name);
-        }
-        std::fs::rename(&part, &fin).map_err(|e| format!("Could not rename the finished file: {e}"))?;
+        // Never replaces a file: if the name was taken meanwhile, it becomes "name (1).ext".
+        let dir = part.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(&d.dir));
+        let want = part.file_name().map(|n| n.to_string_lossy().trim_end_matches(".druto").to_string()).unwrap_or(d.file_name.clone());
+        let fin = winutil::move_unique(&part, &dir, &want).map_err(|e| format!("Could not rename the finished file: {e}"))?;
         let name = fin.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(d.file_name.clone());
         let size = d.size;
         self.set_field(id, move |x| {
@@ -784,9 +907,14 @@ impl Manager {
         let fmt = d.media_format.clone().unwrap_or_else(|| "best".into());
         let title = if d.probed { stem(&d.file_name) } else { String::new() };
         Self::check_space(Path::new(&d.dir), 0)?;
+        let work = media::work_dir(Path::new(&d.dir), id);
         for attempt in 0..2 {
-            match media::download(&job, &found, &d.url, &fmt, Path::new(&d.dir), &title, d.referer.as_deref()).await {
-                Ok(media::End::Done(path)) => {
+            match media::download(&job, &found, &d.url, &fmt, &work, &title, d.referer.as_deref()).await {
+                Ok(media::End::Done(made)) => {
+                    // Out of its working folder into the real one, never over another file.
+                    let name = made.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| d.file_name.clone());
+                    let path = winutil::move_unique(&made, Path::new(&d.dir), &name).map_err(|e| format!("Could not move the finished video into {}: {e}", d.dir))?;
+                    let _ = std::fs::remove_dir_all(&work);
                     let size = std::fs::metadata(&path).map(|m| m.len()).ok();
                     self.set_field(id, move |x| {
                         if let Some(n) = path.file_name() {
@@ -840,7 +968,8 @@ impl Manager {
         if let Some(sz) = d.size {
             Self::check_space(Path::new(&d.dir), sz.saturating_sub(d.downloaded))?;
         }
-        match self.torrents.run(&job, &session, id, src, Path::new(&d.dir), &d.only_files, s.seed).await? {
+        let saved_out = d.out_dir.as_deref().map(Path::new);
+        match self.torrents.run(&job, &session, id, src, Path::new(&d.dir), saved_out, &d.only_files, s.seed).await? {
             torrent::End::Done(path) => {
                 self.set_field(id, move |x| {
                     if let Some(n) = path.file_name() {
@@ -890,6 +1019,7 @@ impl Manager {
             let mut guard = self.st.lock();
             let st = &mut *guard;
             for d in st.downloads.iter_mut().filter(|d| ids.contains(&d.id)) {
+                d.forced = false;
                 match d.status {
                     Status::Running => {
                         d.status = Status::Paused;
@@ -926,15 +1056,66 @@ impl Manager {
         self.pump();
     }
 
+    /// "Start now": starts at once even when the downloads-at-once limit is reached.
+    pub fn start_now(self: &Arc<Self>, ids: &[String]) {
+        {
+            let mut st = self.st.lock();
+            for d in st.downloads.iter_mut().filter(|d| ids.contains(&d.id)) {
+                if matches!(d.status, Status::Paused | Status::Failed | Status::Waiting) {
+                    d.status = Status::Waiting;
+                    d.immediate = true;
+                    d.forced = true;
+                    d.error = None;
+                    d.auto_retries = 0;
+                }
+            }
+        }
+        self.mark();
+        self.pump();
+    }
+
+    /// Pauses or resumes everything at once (tray menu).
+    pub fn all(self: &Arc<Self>, run: bool) {
+        let ids: Vec<String> = {
+            let st = self.st.lock();
+            st.downloads
+                .iter()
+                .filter(|d| if run { matches!(d.status, Status::Paused | Status::Failed) } else { matches!(d.status, Status::Running | Status::Waiting) })
+                .map(|d| d.id.clone())
+                .collect()
+        };
+        if run {
+            self.resume(&ids)
+        } else {
+            self.pause(&ids)
+        }
+    }
+
+    /// Changes only the speed limit (tray menu).
+    pub fn set_speed_limit(self: &Arc<Self>, kb: u64) {
+        let s = Settings { speed_limit_kb: kb, ..self.st.lock().settings.clone() };
+        self.set_settings(s);
+    }
+
+    /// Downloads waiting for a free slot, and how many are running.
+    pub fn counts(&self) -> (usize, usize, f64) {
+        let st = self.st.lock();
+        let running = st.downloads.iter().filter(|d| d.status == Status::Running).count();
+        let waiting = st.downloads.iter().filter(|d| d.status == Status::Waiting).count();
+        let speed = st.speed.values().map(|(_, s)| s.max(0.0)).sum();
+        (running, waiting, speed)
+    }
+
     /// Downloads the file again from the start (for a changed or damaged file).
     pub fn restart(self: &Arc<Self>, id: &str) {
-        let part = {
+        let (part, work) = {
             let mut st = self.st.lock();
             let Some(d) = st.downloads.iter_mut().find(|d| d.id == id) else { return };
             if d.status == Status::Running {
                 return;
             }
             let part = d.part_path.take();
+            let work = (d.kind == Kind::Media).then(|| media::work_dir(Path::new(&d.dir), &d.id));
             d.probed = d.kind == Kind::Media && d.probed;
             d.segments.clear();
             d.downloaded = 0;
@@ -946,10 +1127,13 @@ impl Manager {
             d.auto_retries = 0;
             d.status = Status::Waiting;
             d.immediate = true;
-            part
+            (part, work)
         };
         if let Some(p) = part {
             let _ = std::fs::remove_file(p);
+        }
+        if let Some(w) = work {
+            let _ = std::fs::remove_dir_all(w);
         }
         self.mark();
         self.pump();
@@ -997,6 +1181,7 @@ impl Manager {
 
     pub fn remove(self: &Arc<Self>, ids: &[String], delete_files: bool) {
         let mut files = vec![];
+        let mut folders = vec![];
         let mut torrents = vec![];
         {
             let mut guard = self.st.lock();
@@ -1005,8 +1190,12 @@ impl Manager {
                 if let Some(j) = st.jobs.get(&d.id) {
                     j.stop();
                 }
-                if d.kind == Kind::Torrent {
-                    torrents.push((d.id.clone(), d.info_hash.clone()));
+                crate::log_info!("removed: {} (files too: {delete_files})", crate::logx::site(&d.url));
+                match d.kind {
+                    Kind::Torrent => torrents.push((d.id.clone(), d.info_hash.clone(), torrent_out(d), d.torrent_files.clone())),
+                    // Half-done pieces of a video are no use to anyone.
+                    Kind::Media => folders.push(media::work_dir(Path::new(&d.dir), &d.id)),
+                    Kind::File => {}
                 }
                 if let Some(p) = &d.part_path {
                     files.push(PathBuf::from(p));
@@ -1018,21 +1207,32 @@ impl Manager {
             st.downloads.retain(|d| !ids.contains(&d.id));
         }
         self.mark();
-        for (id, hash) in torrents {
+        for (id, hash, out, list) in torrents {
             let m = self.clone();
             tauri::async_runtime::spawn(async move {
                 // Let the torrent pause first so its files are closed.
                 tokio::time::sleep(Duration::from_millis(800)).await;
                 m.torrents.forget(&id, hash.as_deref(), delete_files).await;
+                // A finished torrent is no longer in the torrent engine, so delete its files here.
+                if delete_files {
+                    for _ in 0..10 {
+                        torrent::delete_files(&out, &list, true);
+                        if list.iter().filter(|f| !f.name.is_empty()).all(|f| !out.join(&f.name).exists()) {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                    }
+                }
             });
         }
-        if !files.is_empty() {
+        if !files.is_empty() || !folders.is_empty() {
             tauri::async_runtime::spawn(async move {
-                // Give stopping connections a moment to close the file.
+                // Give stopping connections and helper programs a moment to close their files.
                 for _ in 0..20 {
                     tokio::time::sleep(Duration::from_millis(250)).await;
                     files.retain(|f| f.exists() && std::fs::remove_file(f).is_err());
-                    if files.is_empty() {
+                    folders.retain(|f| f.exists() && std::fs::remove_dir_all(f).is_err());
+                    if files.is_empty() && folders.is_empty() {
                         break;
                     }
                 }
@@ -1177,7 +1377,7 @@ impl Manager {
                 .creation_flags(0x0800_0000)
                 .spawn();
         }
-        crate::bridge::show_window(&self.app);
+        crate::window::show(&self.app);
         let _ = self.app.emit("shutdown-soon", 120);
     }
 
@@ -1186,8 +1386,10 @@ impl Manager {
         let d = st.downloads.iter().find(|d| d.id == id)?;
         if d.status == Status::Done {
             Some(Path::new(&d.dir).join(&d.file_name))
-        } else if d.kind == Kind::Torrent && d.torrent_files.iter().filter(|f| !f.name.is_empty()).count() > 1 {
-            Some(Path::new(&d.dir).join(engine::sanitize(&d.file_name)))
+        } else if d.kind == Kind::Torrent {
+            let out = torrent_out(d);
+            let real: Vec<&TorrentFile> = d.torrent_files.iter().filter(|f| !f.name.is_empty()).collect();
+            Some(if real.len() == 1 { out.join(&real[0].name) } else { out })
         } else {
             d.part_path.as_ref().map(PathBuf::from).or_else(|| Some(PathBuf::from(&d.dir)))
         }

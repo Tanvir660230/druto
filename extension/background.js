@@ -178,7 +178,8 @@ chrome.runtime.onInstalled.addListener(async (det) => {
   // First install without the app: show where to get it.
   if (det.reason === 'install' && !(await ping(true)) && DRUTO.appUrl) chrome.tabs.create({ url: DRUTO.appUrl });
 });
-chrome.runtime.onStartup.addListener(setupMenus);
+// Each browser start says hello, so the app can show this browser as connected.
+chrome.runtime.onStartup.addListener(() => { setupMenus(); ping(true); });
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   let r;
   if (info.menuItemId === 'druto-page') {

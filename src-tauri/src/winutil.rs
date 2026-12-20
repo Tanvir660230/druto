@@ -17,14 +17,17 @@ fn wide_path(p: &Path) -> Vec<u16> {
     p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
 }
 
-/* ---------------- registry (current user only) ---------------- */
+/* ---------------- registry (writes go to the current user only) ---------------- */
 
 #[cfg(windows)]
 pub mod reg {
     use super::wide;
     use windows_sys::Win32::{
         Foundation::ERROR_SUCCESS,
-        System::Registry::{RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ},
+        System::Registry::{
+            RegDeleteKeyValueW, RegDeleteTreeW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ,
+            RRF_RT_REG_SZ,
+        },
     };
 
     /// Writes a text value under HKEY_CURRENT_USER. `name` None is the key's default value.
@@ -50,13 +53,22 @@ pub mod reg {
     }
 
     pub fn get(key: &str, name: Option<&str>) -> Option<String> {
+        get_in(HKEY_CURRENT_USER, key, name)
+    }
+
+    /// Reads a text value for this user, else for the whole PC (programs installed for everyone).
+    pub fn get_any(key: &str, name: Option<&str>) -> Option<String> {
+        get_in(HKEY_CURRENT_USER, key, name).or_else(|| get_in(HKEY_LOCAL_MACHINE, key, name))
+    }
+
+    fn get_in(root: HKEY, key: &str, name: Option<&str>) -> Option<String> {
         let k = wide(key);
         let n = name.map(wide);
         let mut buf = vec![0u16; 2048];
         let mut len = (buf.len() * 2) as u32;
         let r = unsafe {
             RegGetValueW(
-                HKEY_CURRENT_USER,
+                root,
                 k.as_ptr(),
                 n.as_ref().map_or(std::ptr::null(), |n| n.as_ptr()),
                 RRF_RT_REG_SZ,

@@ -321,8 +321,18 @@ details.more-opts > .row2 { padding: 4px 11px 12px; }
 .tabs [role=tab][aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .tabs [role=tab]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .panels section { display: flex; flex-direction: column; gap: 12px; }
-.ext-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ext-row .btn svg { color: var(--accent); }
+.ext-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); }
+.ext-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px 6px 12px; }
+.ext-item + .ext-item { border-top: 1px solid var(--line); }
+.ext-name { flex: 1; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ext-name svg, .ext-item .btn svg { color: var(--accent); }
+.ext-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; padding-right: 4px; }
+.ext-list > p { margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); }
+.ext-steps { padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); }
+.ext-steps p { margin: 0; }
+.ext-steps ol { margin: 8px 0 10px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.ext-path { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.ext-path code { flex: 1 1 100%; font: 12px var(--mono); padding: 6px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); overflow-wrap: anywhere; user-select: all; }
 .about { display: flex; gap: 14px; align-items: center; }
 .about img { border-radius: 10px; }
 .about b { display: block; font-size: 15px; }

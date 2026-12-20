@@ -124,6 +124,8 @@ pub struct Manager {
     next_note: AtomicI32,
     /// The port the browser bridge really listens on (the next free one if the usual is taken).
     pub port: AtomicU32,
+    /// Which browsers' extensions have talked to Druto.
+    pub browsers: crate::browsers::Seen,
 }
 
 enum Outcome {
@@ -236,6 +238,7 @@ impl Manager {
             limiter,
             path,
             tools: Tools::new(local.join("tools")),
+            browsers: crate::browsers::Seen::load(dir.join("browsers.json")),
             torrents: Torrents::new(dir),
             lang: Mutex::new("en".into()),
             requests: Mutex::new(VecDeque::new()),

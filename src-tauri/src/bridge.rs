@@ -84,8 +84,19 @@ async fn preflight(h: HeaderMap) -> Response {
     }
 }
 
+/// Notes which browser the extension runs in, so the window can show it as connected.
+fn note_browser(m: &Manager, h: &HeaderMap) {
+    let ua = h.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    let b = crate::browsers::from_user_agent(ua);
+    if m.browsers.record(b, chrono::Utc::now().timestamp_millis()) {
+        crate::log_info!("browser extension connected: {b}");
+        let _ = m.app.emit("browsers-changed", ());
+    }
+}
+
 async fn ping(State(m): State<Arc<Manager>>, h: HeaderMap) -> Response {
     let Some(o) = allowed(&h) else { return StatusCode::FORBIDDEN.into_response() };
+    note_browser(&m, &h);
     let intercept = m.st.lock().settings.intercept;
     let body = serde_json::json!({
         "app": "Druto",
@@ -123,6 +134,7 @@ async fn fetchable(m: &Manager, b: &AddBody) -> Result<(), String> {
 
 async fn add(State(m): State<Arc<Manager>>, h: HeaderMap, Json(b): Json<AddBody>) -> Response {
     let Some(o) = allowed(&h) else { return StatusCode::FORBIDDEN.into_response() };
+    note_browser(&m, &h);
     let plain_file = !matches!(b.kind.as_deref(), Some("media" | "torrent"))
         && !crate::model::is_torrent_source(&b.url)
         && b.mime.as_deref() != Some("application/x-bittorrent");

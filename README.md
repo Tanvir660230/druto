@@ -34,8 +34,10 @@ English and বাংলা. [বাংলায় পড়ুন](README.bn.m
 1. Download `Druto_1.0.0_x64-setup.exe` from the
    [latest release](https://github.com/Tanvir660230/druto/releases/latest) and run it. It
    installs for your Windows account only and needs no administrator rights.
-2. Add the browser extension. Druto's first-run screen has the links, as does
-   Settings › Browser.
+2. Connect your browser: Settings › Browser › **Add to Edge** (or Chrome). Until the
+   extension is in the stores, Druto opens the browser's extensions page and copies the
+   extension's folder; there, turn on **Developer mode**, click **Load unpacked** and paste
+   the folder with Ctrl + V. Druto shows the browser as **Connected** once it is in.
 3. The first time you download from a video site, Druto fetches the tools it needs (yt-dlp,
    FFmpeg, Deno; about 160 MB, once) from their official pages and checks each one.
 

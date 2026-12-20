@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bridge;
+mod browsers;
 mod engine;
 mod logx;
 mod manager;
@@ -15,7 +16,7 @@ use manager::{AddReq, Manager, Snapshot};
 use model::{is_torrent_source, Settings};
 use serde::Serialize;
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc},
     time::Duration,
 };
@@ -275,6 +276,39 @@ fn set_autostart(on: bool) -> Result<(), String> {
 fn open_logs() -> Result<(), String> {
     let d = logx::dir().ok_or("No log folder")?;
     explorer(&format!("\"{}\"", d.display()))
+}
+
+/// Where Druto keeps its own copy of the extension for adding it by hand.
+fn extension_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_local_data_dir().map(|d| d.join("browser-extension")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn browser_status(m: M) -> Vec<browsers::Row> {
+    browsers::status(&m.browsers)
+}
+
+/// Saves the extension for "Load unpacked" and opens the browser on its
+/// extensions page. Answers the folder, for the window to copy.
+#[tauri::command]
+fn add_extension(app: AppHandle, browser: String) -> Result<String, String> {
+    let dir = extension_dir(&app)?;
+    browsers::write_extension(&dir).map_err(|e| format!("Could not save the extension: {e}"))?;
+    browsers::open_extensions_page(&browser)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+/// The folder, for the window to copy before the browser takes the focus.
+#[tauri::command]
+fn extension_folder(app: AppHandle) -> Result<String, String> {
+    extension_dir(&app).map(|d| d.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn open_extension_folder(app: AppHandle) -> Result<(), String> {
+    let dir = extension_dir(&app)?;
+    browsers::write_extension(&dir).map_err(|e| format!("Could not save the extension: {e}"))?;
+    explorer(&format!("\"{}\"", dir.display()))
 }
 
 /// Opens a web page (help, the extension stores) in the default browser.
@@ -626,6 +660,15 @@ fn main() {
             let m = Manager::new(app.handle().clone());
             app.manage(m.clone());
             m.start_loops();
+            // A copy added by hand is refreshed here, so it gets each update of Druto
+            // (the browser loads the new files the next time it starts).
+            if let Ok(dir) = extension_dir(app.handle()) {
+                if dir.is_dir() {
+                    if let Err(e) = browsers::write_extension(&dir) {
+                        crate::log_warn!("could not refresh the extension copy: {e}");
+                    }
+                }
+            }
             let port = m.st.lock().settings.port;
             tauri::async_runtime::spawn(bridge::serve(m.clone(), port));
 
@@ -736,6 +779,10 @@ fn main() {
             take_requests,
             set_ui_language,
             app_info,
+            browser_status,
+            add_extension,
+            open_extension_folder,
+            extension_folder,
             set_autostart,
             open_logs,
             open_url,

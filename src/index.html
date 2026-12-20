@@ -65,6 +65,11 @@
         <button class="btn primary" id="updInstall"><span data-i18n>Update and restart</span></button>
         <button class="btn icon ghost" id="updLater" aria-label="Later"><svg><use href="#i-x"/></svg></button>
       </div>
+      <div class="banner info" id="extBanner" hidden role="status">
+        <svg><use href="#i-globe"/></svg><span data-i18n>Connect your browser, and the files you download there come to Druto by themselves.</span>
+        <button class="btn primary" id="extConnect"><span data-i18n>Connect a browser</span></button>
+        <button class="btn icon ghost" id="extBannerClose" aria-label="Dismiss"><svg><use href="#i-x"/></svg></button>
+      </div>
       <div class="banner warn" id="crashBanner" hidden role="alert">
         <svg><use href="#i-alert"/></svg><span data-i18n>Druto closed unexpectedly last time. A report was saved; sending it helps fix the problem.</span>
         <button class="btn" id="crashCopy"><span data-i18n>Copy report</span></button>
@@ -204,7 +209,20 @@
             <label class="check"><input type="checkbox" id="sClip" /> <span data-i18n>Offer to download links I copy (programs, videos, music, archives, torrents)</span></label>
             <h3 data-i18n>Browser extension</h3>
             <p class="muted" data-i18n>The extension sends your browser's downloads to Druto. Add it once for each browser you use.</p>
-            <div class="ext-row" id="extRow"></div>
+            <div class="ext-list" id="extRow"></div>
+            <div class="ext-steps" id="extSteps" hidden>
+              <p><b id="extStepsTitle"></b></p>
+              <ol>
+                <li data-i18n>Turn on Developer mode on the page that just opened.</li>
+                <li data-i18n>Click Load unpacked.</li>
+                <li data-i18n>Press Ctrl + V in the Folder box to paste the folder Druto copied, then click Select Folder.</li>
+              </ol>
+              <div class="ext-path"><code id="extPath"></code>
+                <button type="button" class="btn" id="extCopy"><svg><use href="#i-copy"/></svg><span data-i18n>Copy</span></button>
+                <button type="button" class="btn" id="extFolder"><svg><use href="#i-folder"/></svg><span data-i18n>Show folder</span></button>
+              </div>
+              <p class="muted small" data-i18n>Druto shows Connected here as soon as the extension is in. Keep the folder: the browser loads the extension from it, and Druto updates it with each new version.</p>
+            </div>
             <p class="muted small" id="sPortNote"></p>
           </section>
           <section role="tabpanel" data-panel="media" hidden>

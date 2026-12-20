@@ -5,6 +5,20 @@
   let lang = 'en';
 
   const BN = {
+    '{b} is connected to Druto': '{b} এখন Druto-র সাথে যুক্ত',
+    '{b} is open on its extensions page. Three steps there:': '{b}-এর এক্সটেনশন পেজ খুলেছে। সেখানে তিনটা ধাপ:',
+    'Add to {b}': '{b}-এ যোগ করুন',
+    'Click Load unpacked.': 'Load unpacked চাপুন।',
+    'Coming soon on Firefox Add-ons': 'শিগগিরই Firefox Add-ons-এ আসছে',
+    'Connect a browser': 'ব্রাউজার যুক্ত করুন',
+    'Connect your browser, and the files you download there come to Druto by themselves.': 'ব্রাউজার যুক্ত করুন, তাহলে সেখানে যা নামাবেন তা নিজে থেকেই Druto-তে আসবে।',
+    'Connected': 'যুক্ত আছে',
+    'Copy': 'কপি',
+    'Druto shows Connected here as soon as the extension is in. Keep the folder: the browser loads the extension from it, and Druto updates it with each new version.': 'এক্সটেনশন বসামাত্র এখানে “যুক্ত আছে” দেখাবে। ফোল্ডারটা মুছবেন না: ব্রাউজার এখান থেকেই এক্সটেনশন চালায়, আর Druto প্রতিটা নতুন ভার্সনে এটা হালনাগাদ করে।',
+    'Folder copied': 'ফোল্ডারের ঠিকানা কপি হলো',
+    'Press Ctrl + V in the Folder box to paste the folder Druto copied, then click Select Folder.': 'Folder ঘরে Ctrl + V চেপে Druto-র কপি করা ফোল্ডারটা বসান, তারপর Select Folder চাপুন।',
+    'Show folder': 'ফোল্ডার দেখুন',
+    'Turn on Developer mode on the page that just opened.': 'যে পেজটা খুলেছে, সেখানে Developer mode চালু করুন।',
     ' on {d}': ' {d} তারিখে',
     '(one time only)': '(শুধু একবার)',
     ', saved in its own folder': ', নিজের ফোল্ডারে রাখা হবে',
@@ -306,6 +320,9 @@
     'No log folder': 'লগ ফোল্ডার নেই',
   };
   const BN_PATTERNS = [
+    [/^(.+) was not found on this PC$/, 'এই পিসিতে $1 পাওয়া যায়নি'],
+    [/^Could not open (.+?): (.+)$/s, '$1 খোলা গেল না: $2'],
+    [/^Could not save the extension: (.+)$/s, 'এক্সটেনশন রাখা গেল না: $1'],
     [/^Getting (.+), needed once: (\d+)%$/, 'দরকারি $1 আনা হচ্ছে (একবারই): $2%'],
     [/^Getting (.+), needed once…$/, 'দরকারি $1 আনা হচ্ছে (একবারই)…'],
     [/^Unpacking (.+)…$/, '$1 খোলা হচ্ছে…'],

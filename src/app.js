@@ -973,13 +973,63 @@ $('#linkForm').addEventListener('submit', async (e) => {
 });
 
 /* ---------- browser extension buttons ---------- */
-function extButtons(el) {
-  const b = (id, name) => `<button type="button" class="btn ext" data-ext="${id}"><svg><use href="#i-globe"/></svg>${name}</button>`;
-  el.innerHTML = b('chrome', 'Chrome') + b('edge', 'Edge') + b('firefox', 'Firefox') + `<span class="muted small">${esc(t('Brave, Opera and Vivaldi use the Chrome one.'))}</span>`;
+/* ---------- browser extension ---------- */
+// Each browser shows as connected once its extension has talked to Druto. Until the
+// extension is in the stores, "Add" saves Druto's built-in copy and opens the
+// browser's extensions page for Load unpacked; with a store link it opens the store.
+let extFor = null; // the browser whose steps are showing
+async function loadBrowsers() {
+  state.browsers = await invoke('browser_status').catch(() => state.browsers || []);
+  renderBrowsers();
+  updateExtBanner();
 }
-document.addEventListener('click', (e) => {
-  const x = e.target.closest('[data-ext]')?.dataset.ext;
-  if (x) openUrl(LINKS[x] || LINKS.extHelp);
+function renderBrowsers() {
+  const all = state.browsers || [];
+  const shown = all.filter((b) => b.installed || b.seen);
+  $('#extRow').innerHTML = (shown.length ? shown : all).map((b) => {
+    let right;
+    if (b.seen) right = `<span class="ext-ok"><svg><use href="#i-check"/></svg>${esc(t('Connected'))}</span>`;
+    else if (LINKS[b.id] || b.byHand) right = `<button type="button" class="btn" data-ext="${b.id}"><svg><use href="#i-plus"/></svg>${esc(t('Add to {b}', { b: b.name }))}</button>`;
+    else right = `<span class="muted small">${esc(t('Coming soon on Firefox Add-ons'))}</span>`;
+    return `<div class="ext-item"><span class="ext-name"><svg><use href="#i-globe"/></svg>${esc(b.name)}</span>${right}</div>`;
+  }).join('') + `<p class="muted small">${esc(t('Brave, Opera and Vivaldi use the Chrome one.'))}</p>`;
+}
+function updateExtBanner() {
+  const s = state.settings;
+  const none = Array.isArray(state.browsers) && state.browsers.length > 0 && !state.browsers.some((b) => b.seen);
+  $('#extBanner').hidden = !(s?.onboarded && s.intercept && none && !localStorage.getItem('extBannerOff'));
+}
+$('#extConnect').onclick = () => openSettings('browser');
+$('#extBannerClose').onclick = () => { localStorage.setItem('extBannerOff', '1'); updateExtBanner(); };
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-ext]');
+  if (!btn) return;
+  const id = btn.dataset.ext;
+  if (LINKS[id]) return openUrl(LINKS[id]);
+  btn.disabled = true;
+  try {
+    // Copied first, while this window still has the focus: the browser takes it next.
+    const dir = await invoke('extension_folder');
+    await navigator.clipboard.writeText(dir).catch(() => {});
+    await invoke('add_extension', { browser: id });
+    extFor = id;
+    const name = (state.browsers || []).find((b) => b.id === id)?.name || id;
+    $('#extStepsTitle').textContent = t('{b} is open on its extensions page. Three steps there:', { b: name });
+    $('#extPath').textContent = dir;
+    $('#extSteps').hidden = false;
+  } catch (err) { toast(tb(String(err))); }
+  btn.disabled = false;
+});
+$('#extCopy').onclick = async () => {
+  await navigator.clipboard.writeText($('#extPath').textContent).then(() => toast(t('Folder copied')), () => {});
+};
+$('#extFolder').onclick = () => call('open_extension_folder');
+listen('browsers-changed', async () => {
+  const before = new Set((state.browsers || []).filter((b) => b.seen).map((b) => b.id));
+  await loadBrowsers();
+  const fresh = (state.browsers || []).filter((b) => b.seen && !before.has(b.id));
+  for (const b of fresh) toast(t('{b} is connected to Druto', { b: b.name }));
+  if (extFor && fresh.some((b) => b.id === extFor)) { $('#extSteps').hidden = true; extFor = null; }
 });
 
 /* ---------- settings ---------- */
@@ -1018,7 +1068,8 @@ async function openSettings(tab = 'general') {
   $('#sTools').hidden = !!state.info?.toolsReady;
   $('#aboutVer').textContent = ` ${t('Version {v}', { v: state.info?.version || '' })}`;
   $('#aUpdateMsg').textContent = '';
-  extButtons($('#extRow'));
+  if (!extFor) $('#extSteps').hidden = true;
+  loadBrowsers();
   showTab(tab);
   $('#setDlg').showModal();
 }
@@ -1201,6 +1252,7 @@ function applySnapshot(s) {
     if (!d || d.status !== 'running') state.live.delete(id);
   }
   renderAll();
+  updateExtBanner();
 }
 listen('downloads', (e) => applySnapshot(e.payload));
 listen('progress', (e) => {
@@ -1242,6 +1294,7 @@ $('#shutCancel').onclick = async () => {
   applySnapshot(s);
   state.info = await invoke('app_info').catch(() => null);
   if (state.info?.crash) $('#crashBanner').hidden = false;
+  loadBrowsers();
   if (!s.settings.onboarded) openWelcome();
   else takeRequests();
   setTimeout(autoCheckUpdate, 4000);

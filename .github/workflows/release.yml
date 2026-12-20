@@ -21,11 +21,11 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: lts/*
           cache: pnpm
@@ -56,6 +56,28 @@ jobs:
             Browser extension: Chrome, Edge and Firefox stores (links on the website), or the zips below for loading by hand.
           releaseDraft: true
           updaterJsonPreferNsis: true
+
+      # While the release is a draft, tauri-action writes the installer's API address into
+      # latest.json. Unsigned API requests are limited to 60 an hour per IP, and many users share
+      # one IP, so point it at the plain download link that works once the release is published.
+      - name: Point latest.json at the plain download link
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          exe="Druto_${version}_x64-setup.exe"
+          gh release view "v$version" --json assets --jq '.assets[].name' | grep -qx "$exe"
+          gh release download "v$version" -p latest.json -D updater --clobber
+          URL="https://github.com/$REPO/releases/download/v$version/$exe" node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync("updater/latest.json", "utf8"));
+            for (const p of Object.values(j.platforms)) p.url = process.env.URL;
+            fs.writeFileSync("updater/latest.json", JSON.stringify(j, null, 2) + "\n");
+          '
+          grep '"url"' updater/latest.json
+          gh release upload "v$version" updater/latest.json --clobber
 
       - name: Attach the browser extension zips
         shell: bash

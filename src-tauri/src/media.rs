@@ -400,7 +400,7 @@ pub fn friendly_error(raw: &str) -> String {
     let line = raw.lines().rev().find(|l| l.contains("ERROR")).unwrap_or(raw).trim();
     let msg = line.trim_start_matches("ERROR:").trim();
     // "[youtube] abc123: Video unavailable" → "Video unavailable"
-    let msg = if msg.starts_with('[') { msg.splitn(2, ": ").nth(1).unwrap_or(msg) } else { msg };
+    let msg = if msg.starts_with('[') { msg.split_once(": ").map_or(msg, |(_, rest)| rest) } else { msg };
     let l = msg.to_ascii_lowercase();
     if l.contains("sign in to confirm your age") || l.contains("age-restricted") {
         "This video is for adults only and needs a signed-in account, so it cannot be downloaded.".into()

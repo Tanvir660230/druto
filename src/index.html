@@ -31,6 +31,14 @@
     <symbol id="i-magnet" viewBox="0 0 24 24"><path d="M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3zM6 7h4M14 7h4"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5"/></symbol>
+    <symbol id="i-dn" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
   </svg>
 
   <div class="app">
@@ -41,42 +49,53 @@
       </div>
       <nav id="filters" aria-label="Filter downloads"></nav>
       <div class="side-foot">
-        <div class="total-speed"><span class="label">Total speed</span><strong id="totalSpeed">0 B/s</strong></div>
+        <div class="total-speed"><span class="label" data-i18n>Total speed</span><strong id="totalSpeed">0 B/s</strong></div>
+        <canvas id="spark" height="34" aria-hidden="true"></canvas>
         <div id="queueHint" class="hint"></div>
       </div>
     </aside>
 
     <main class="main">
       <div class="banner" id="shutBanner" hidden role="alert">
-        <svg><use href="#i-alert"/></svg><span>The queue is done. Windows shuts down in <b id="shutLeft">2:00</b>.</span>
-        <button class="btn" id="shutCancel">Cancel shutdown</button>
+        <svg><use href="#i-alert"/></svg><span><span data-i18n>The queue is done. Windows shuts down in</span> <b id="shutLeft">2:00</b>.</span>
+        <button class="btn" id="shutCancel"><span data-i18n>Cancel shutdown</span></button>
+      </div>
+      <div class="banner info" id="updBanner" hidden role="status">
+        <svg><use href="#i-sparkle"/></svg><span id="updText"></span>
+        <button class="btn primary" id="updInstall"><span data-i18n>Update and restart</span></button>
+        <button class="btn icon ghost" id="updLater" aria-label="Later"><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="banner warn" id="crashBanner" hidden role="alert">
+        <svg><use href="#i-alert"/></svg><span data-i18n>Druto closed unexpectedly last time. A report was saved; sending it helps fix the problem.</span>
+        <button class="btn" id="crashCopy"><span data-i18n>Copy report</span></button>
+        <button class="btn icon ghost" id="crashClose" aria-label="Dismiss"><svg><use href="#i-x"/></svg></button>
       </div>
       <header class="toolbar">
-        <button class="btn primary" id="btnAdd" title="Add a link (Ctrl+N)"><svg><use href="#i-plus"/></svg>Add link</button>
+        <button class="btn primary" id="btnAdd" title="Ctrl+N"><svg><use href="#i-plus"/></svg><span data-i18n>Add link</span></button>
         <div class="sep"></div>
-        <button class="btn" id="btnResume" title="Resume (Space)"><svg><use href="#i-play"/></svg>Resume</button>
-        <button class="btn" id="btnPause" title="Pause (Space)"><svg><use href="#i-pause"/></svg>Pause</button>
-        <button class="btn" id="btnDelete" title="Delete (Del)"><svg><use href="#i-trash"/></svg>Delete</button>
+        <button class="btn" id="btnResume" title="Space"><svg><use href="#i-play"/></svg><span data-i18n>Resume</span></button>
+        <button class="btn" id="btnPause" title="Space"><svg><use href="#i-pause"/></svg><span data-i18n>Pause</span></button>
+        <button class="btn" id="btnDelete" title="Del"><svg><use href="#i-trash"/></svg><span data-i18n>Delete</span></button>
         <div class="sep"></div>
-        <button class="btn" id="btnQueue"><svg><use href="#i-queue"/></svg><span>Start queue</span></button>
+        <button class="btn" id="btnQueue"><svg><use href="#i-queue"/></svg><span id="btnQueueTxt">Start queue</span></button>
         <div class="grow"></div>
-        <label class="search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search downloads" aria-label="Search downloads" /></label>
-        <button class="btn icon" id="btnSettings" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
+        <label class="search"><svg><use href="#i-search"/></svg><input id="search" type="search" data-i18n-ph="Search downloads" placeholder="Search downloads" aria-label="Search downloads" /></label>
+        <button class="btn icon" id="btnSettings" aria-label="Settings" title="Settings"><svg><use href="#i-gear"/></svg></button>
       </header>
 
       <section class="list" id="listWrap">
         <table>
           <thead>
-            <tr>
-              <th class="c-name">Name</th>
-              <th class="c-size">Size</th>
-              <th class="c-prog">Progress</th>
-              <th class="c-speed">Speed</th>
-              <th class="c-eta">Time left</th>
-              <th class="c-status">Status</th>
+            <tr id="heads">
+              <th class="c-name" data-sort="name" aria-sort="none"><button type="button"><span data-i18n>Name</span><svg><use href="#i-sort"/></svg></button></th>
+              <th class="c-size" data-sort="size" aria-sort="none"><button type="button"><span data-i18n>Size</span><svg><use href="#i-sort"/></svg></button></th>
+              <th class="c-prog" data-sort="progress" aria-sort="none"><button type="button"><span data-i18n>Progress</span><svg><use href="#i-sort"/></svg></button></th>
+              <th class="c-speed" data-sort="speed" aria-sort="none"><button type="button"><span data-i18n>Speed</span><svg><use href="#i-sort"/></svg></button></th>
+              <th class="c-eta"><span data-i18n>Time left</span></th>
+              <th class="c-status" data-sort="status" aria-sort="none"><button type="button"><span data-i18n>Status</span><svg><use href="#i-sort"/></svg></button></th>
             </tr>
           </thead>
-          <tbody id="rows"></tbody>
+          <tbody id="rows" role="listbox" aria-multiselectable="true" aria-label="Downloads"></tbody>
         </table>
         <div class="empty" id="empty" hidden></div>
       </section>
@@ -85,12 +104,15 @@
     </main>
   </div>
 
+  <div class="drop" id="drop" hidden><div><svg><use href="#i-down"/></svg><b data-i18n>Drop links or .torrent files to download</b></div></div>
+  <div class="menu" id="menu" role="menu" hidden></div>
+
   <dialog id="addDlg" class="dlg">
     <form method="dialog" id="addForm">
-      <h2>Add download</h2>
+      <div class="dlg-head"><h2 data-i18n>Add download</h2><span class="more" id="addMore" hidden></span></div>
       <label class="field">
-        <span class="lbl-row">Link <button type="button" class="link-btn" id="addTorrentFile">Open a .torrent file</button></span>
-        <textarea id="addUrl" rows="2" placeholder="A file link, a YouTube or Facebook video, or a magnet link. One per line to add several." required spellcheck="false"></textarea>
+        <span class="lbl-row"><span data-i18n>Link</span> <button type="button" class="link-btn" id="addTorrentFile" data-i18n>Open a .torrent file</button></span>
+        <textarea id="addUrl" rows="2" data-i18n-ph="A file link, a YouTube or Facebook video, or a magnet link. One per line to add several." placeholder="A file link, a YouTube or Facebook video, or a magnet link. One per line to add several." required spellcheck="false"></textarea>
       </label>
       <div class="probe" id="addProbe" aria-live="polite"></div>
       <div class="notice" id="addNotice" hidden></div>
@@ -99,75 +121,126 @@
         <div class="media-info">
           <b id="mTitle"></b>
           <span id="mMeta" class="muted"></span>
-          <label class="field"><span>Quality</span><select id="mFormat"></select></label>
+          <label class="field"><span data-i18n>Quality</span><select id="mFormat"></select></label>
           <label class="check" id="mListRow" hidden><input type="checkbox" id="mList" /> <span id="mListLabel"></span></label>
         </div>
       </div>
       <div class="tor-box" id="addTorrent" hidden>
         <div class="tor-head"><b id="tName"></b><span id="tSize" class="muted"></span><span class="grow"></span>
-          <button type="button" class="link-btn" id="tAll">Tick all</button><button type="button" class="link-btn" id="tNone">Untick all</button></div>
+          <button type="button" class="link-btn" id="tAll" data-i18n>Tick all</button><button type="button" class="link-btn" id="tNone" data-i18n>Untick all</button></div>
         <div class="tor-files" id="tFiles"></div>
       </div>
       <div class="row2">
-        <label class="field" id="addNameField"><span>Save as</span><input id="addName" placeholder="Name from the server" spellcheck="false" /></label>
-        <label class="field"><span>Folder</span>
-          <span class="pick"><input id="addDir" placeholder="Automatic, by file type" spellcheck="false" /><button type="button" class="btn icon" id="addBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
+        <label class="field" id="addNameField"><span data-i18n>Save as</span><input id="addName" spellcheck="false" /></label>
+        <label class="field"><span data-i18n>Folder</span>
+          <span class="pick"><input id="addDir" data-i18n-ph="Automatic, by file type" placeholder="Automatic, by file type" spellcheck="false" /><button type="button" class="btn icon" id="addBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
         </label>
       </div>
-      <div class="row2" id="addFileOpts">
-        <label class="field"><span>Connections <output id="addConnOut">16</output></span><input id="addConn" type="range" min="1" max="32" value="16" /></label>
-        <label class="field"><span>SHA-256 to check (optional)</span><input id="addHash" placeholder="Paste the hash from the website" spellcheck="false" /></label>
-      </div>
+      <details class="more-opts" id="addFileOpts">
+        <summary data-i18n>More options</summary>
+        <div class="row2">
+          <label class="field"><span><span data-i18n>Connections</span> <output id="addConnOut">16</output></span><input id="addConn" type="range" min="1" max="32" value="16" /></label>
+          <label class="field"><span data-i18n>SHA-256 to check (optional)</span><input id="addHash" data-i18n-ph="Paste the hash from the website" placeholder="Paste the hash from the website" spellcheck="false" /></label>
+        </div>
+      </details>
       <p class="form-error" id="addError" role="alert"></p>
       <div class="actions">
-        <button type="button" class="btn ghost" id="addCancel">Cancel</button>
-        <button type="button" class="btn" id="addLater"><svg><use href="#i-queue"/></svg>Download later</button>
-        <button type="submit" class="btn primary" id="addStart"><svg><use href="#i-down"/></svg>Start download</button>
+        <button type="button" class="btn ghost" id="addSkipAll" hidden><span data-i18n>Skip the rest</span></button>
+        <span class="grow"></span>
+        <button type="button" class="btn ghost" id="addCancel"><span data-i18n>Cancel</span></button>
+        <button type="button" class="btn" id="addLater"><svg><use href="#i-queue"/></svg><span data-i18n>Download later</span></button>
+        <button type="submit" class="btn primary" id="addStart"><svg><use href="#i-down"/></svg><span data-i18n>Start download</span></button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="setDlg" class="dlg">
+  <dialog id="setDlg" class="dlg wide">
     <form method="dialog" id="setForm">
-      <h2>Settings</h2>
-      <h3>Downloads</h3>
-      <label class="field"><span>Save downloads to</span>
-        <span class="pick"><input id="sDir" required spellcheck="false" /><button type="button" class="btn icon" id="sBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
-      </label>
-      <label class="check"><input type="checkbox" id="sCat" /> Put each file type in its own folder (Video, Music, Programs…)</label>
-      <div class="row3">
-        <label class="field"><span>Connections per file</span><input id="sConn" type="number" min="1" max="32" /></label>
-        <label class="field"><span>Downloads at once in the queue</span><input id="sPar" type="number" min="1" max="10" /></label>
-        <label class="field"><span>Speed limit, KB/s (0 = none)</span><input id="sLimit" type="number" min="0" /></label>
+      <div class="dlg-head"><h2 data-i18n>Settings</h2></div>
+      <div class="set-body">
+        <div class="tabs" role="tablist" aria-label="Settings">
+          <button type="button" role="tab" data-tab="general" aria-selected="true"><span data-i18n>General</span></button>
+          <button type="button" role="tab" data-tab="downloads" aria-selected="false"><span data-i18n>Downloads</span></button>
+          <button type="button" role="tab" data-tab="browser" aria-selected="false"><span data-i18n>Browser</span></button>
+          <button type="button" role="tab" data-tab="media" aria-selected="false"><span data-i18n>Videos &amp; torrents</span></button>
+          <button type="button" role="tab" data-tab="about" aria-selected="false"><span data-i18n>About</span></button>
+        </div>
+        <div class="panels">
+          <section role="tabpanel" data-panel="general">
+            <div class="row2">
+              <label class="field"><span data-i18n>Language</span>
+                <select id="sLang"><option value="">Windows language</option><option value="en">English</option><option value="bn">বাংলা</option></select></label>
+              <label class="field"><span data-i18n>Theme</span>
+                <select id="sTheme"><option value="system" data-i18n>Same as Windows</option><option value="light" data-i18n>Light</option><option value="dark" data-i18n>Dark</option></select></label>
+            </div>
+            <label class="check"><input type="checkbox" id="sAuto" /> <span data-i18n>Start Druto when Windows starts (in the tray, so the browser can always hand over downloads)</span></label>
+            <label class="check"><input type="checkbox" id="sTray" /> <span data-i18n>Closing the window keeps Druto running in the tray</span></label>
+            <label class="check"><input type="checkbox" id="sNotify" /> <span data-i18n>Show a Windows notification when a download finishes or fails</span></label>
+            <label class="check"><input type="checkbox" id="sUpdate" /> <span data-i18n>Look for new versions of Druto by itself</span></label>
+            <h3 data-i18n>When the queue is done</h3>
+            <select id="sAfter" class="solo"><option value="nothing" data-i18n>Do nothing</option><option value="shutdown" data-i18n>Shut down the PC (2 minutes to cancel)</option></select>
+          </section>
+          <section role="tabpanel" data-panel="downloads" hidden>
+            <label class="field"><span data-i18n>Save downloads to</span>
+              <span class="pick"><input id="sDir" required spellcheck="false" /><button type="button" class="btn icon" id="sBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
+            </label>
+            <label class="check"><input type="checkbox" id="sCat" /> <span data-i18n>Put each file type in its own folder (Video, Music, Programs…)</span></label>
+            <div class="row3">
+              <label class="field"><span data-i18n>Connections per file</span><input id="sConn" type="number" min="1" max="32" /></label>
+              <label class="field"><span data-i18n>Downloads at once</span><input id="sPar" type="number" min="1" max="10" /></label>
+              <label class="field"><span data-i18n>Speed limit, KB/s (0 = none)</span><input id="sLimit" type="number" min="0" /></label>
+            </div>
+            <label class="check"><input type="checkbox" id="sRetry" /> <span data-i18n>Try again by itself when the internet drops (up to 5 times)</span></label>
+            <h3 data-i18n>Schedule</h3>
+            <label class="check"><input type="checkbox" id="sSched" /> <span data-i18n>Start the queue automatically every day</span></label>
+            <div class="row3">
+              <label class="field"><span data-i18n>Start at</span><input id="sStart" type="time" /></label>
+              <label class="field"><span data-i18n>Stop at</span><input id="sStop" type="time" /></label>
+            </div>
+          </section>
+          <section role="tabpanel" data-panel="browser" hidden>
+            <label class="check"><input type="checkbox" id="sIntercept" /> <span data-i18n>Take over downloads from the browser</span></label>
+            <label class="check"><input type="checkbox" id="sAsk" /> <span data-i18n>Show this window before each download from the browser</span></label>
+            <label class="check"><input type="checkbox" id="sClip" /> <span data-i18n>Offer to download links I copy (programs, videos, music, archives, torrents)</span></label>
+            <h3 data-i18n>Browser extension</h3>
+            <p class="muted" data-i18n>The extension sends your browser's downloads to Druto. Add it once for each browser you use.</p>
+            <div class="ext-row" id="extRow"></div>
+            <p class="muted small" id="sPortNote"></p>
+          </section>
+          <section role="tabpanel" data-panel="media" hidden>
+            <h3 data-i18n>Video sites (YouTube, Facebook, TikTok…)</h3>
+            <label class="field"><span data-i18n>Quality to pick first</span>
+              <select id="sQuality">
+                <option value="best" data-i18n>Best available</option><option value="2160">4K (2160p)</option><option value="1440">2K (1440p)</option>
+                <option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
+                <option value="mp3" data-i18n>MP3 audio only</option>
+              </select></label>
+            <p class="muted" id="toolsNote"></p>
+            <div><button type="button" class="btn" id="sTools"><svg><use href="#i-down"/></svg><span data-i18n>Get the video tools now</span></button></div>
+            <h3 data-i18n>Torrents</h3>
+            <label class="check"><input type="checkbox" id="sSeed" /> <span data-i18n>Keep sharing finished torrents with others while Druto is open</span></label>
+            <div><button type="button" class="btn" id="sHandler"><svg><use href="#i-magnet"/></svg><span data-i18n>Open magnet links and .torrent files with Druto</span></button></div>
+            <p class="muted small" data-i18n>Download only what you have the right to. Copying someone else's video or file without permission can break copyright law.</p>
+          </section>
+          <section role="tabpanel" data-panel="about" hidden>
+            <div class="about">
+              <img src="logo.png" alt="" width="48" height="48" />
+              <div><b>Druto Download Manager</b><span class="muted" id="aboutVer"></span></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn" id="aUpdate"><svg><use href="#i-redo"/></svg><span data-i18n>Check for updates</span></button>
+              <button type="button" class="btn" id="aLogs"><svg><use href="#i-folder"/></svg><span data-i18n>Open the log folder</span></button>
+              <button type="button" class="btn" id="aReport"><svg><use href="#i-alert"/></svg><span data-i18n>Report a problem</span></button>
+              <button type="button" class="btn" id="aSite"><svg><use href="#i-globe"/></svg><span data-i18n>Website</span></button>
+            </div>
+            <p class="muted" id="aUpdateMsg" aria-live="polite"></p>
+            <p class="muted small" data-i18n>Druto collects nothing about you. It talks only to the sites you download from, to GitHub for its video tools and updates, and to your browser extension on this PC.</p>
+          </section>
+        </div>
       </div>
-      <h3>Schedule</h3>
-      <label class="check"><input type="checkbox" id="sSched" /> Start the queue automatically every day</label>
-      <div class="row3">
-        <label class="field"><span>Start at</span><input id="sStart" type="time" /></label>
-        <label class="field"><span>Stop at</span><input id="sStop" type="time" /></label>
-      </div>
-      <h3>Video sites (YouTube, Facebook, TikTok…)</h3>
-      <label class="field"><span>Quality to pick first</span>
-        <select id="sQuality">
-          <option value="best">Best available</option><option value="2160">4K (2160p)</option><option value="1440">2K (1440p)</option>
-          <option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option>
-          <option value="mp3">MP3 audio only</option>
-        </select></label>
-      <h3>Torrents</h3>
-      <label class="check"><input type="checkbox" id="sSeed" /> Keep sharing finished torrents with others while Druto is open</label>
-      <div><button type="button" class="btn" id="sHandler"><svg><use href="#i-magnet"/></svg>Open magnet links and .torrent files with Druto</button></div>
-      <h3>When downloads finish</h3>
-      <label class="check"><input type="checkbox" id="sNotify" /> Show a Windows notification when a download finishes or fails</label>
-      <label class="check"><input type="checkbox" id="sRetry" /> Try again by itself when the internet drops (up to 5 times)</label>
-      <label class="field"><span>When the queue is done</span>
-        <select id="sAfter"><option value="nothing">Do nothing</option><option value="shutdown">Shut down the PC (2 minutes to cancel)</option></select></label>
-      <h3>Browser</h3>
-      <label class="check"><input type="checkbox" id="sIntercept" /> Take over downloads from the browser</label>
-      <label class="check"><input type="checkbox" id="sAsk" /> Show this window before each download from the browser</label>
-      <p class="muted" id="sPortNote"></p>
       <div class="actions">
-        <button type="button" class="btn ghost" id="setCancel">Cancel</button>
-        <button type="submit" class="btn primary">Save</button>
+        <button type="button" class="btn ghost" id="setCancel"><span data-i18n>Cancel</span></button>
+        <button type="submit" class="btn primary"><span data-i18n>Save</span></button>
       </div>
     </form>
   </dialog>
@@ -175,28 +248,63 @@
   <dialog id="delDlg" class="dlg small">
     <form method="dialog">
       <h2 id="delTitle">Delete downloads?</h2>
-      <label class="check"><input type="checkbox" id="delFiles" /> Also delete the files from the disk</label>
+      <p class="muted" id="delNote"></p>
+      <label class="check"><input type="checkbox" id="delFiles" /> <span data-i18n>Also delete the files from the disk</span></label>
       <div class="actions">
-        <button value="cancel" class="btn ghost">Cancel</button>
-        <button value="ok" class="btn danger">Delete</button>
+        <button value="cancel" class="btn ghost"><span data-i18n>Cancel</span></button>
+        <button value="ok" class="btn danger"><span data-i18n>Delete</span></button>
       </div>
     </form>
   </dialog>
 
   <dialog id="linkDlg" class="dlg small">
     <form id="linkForm">
-      <h2>Continue with a new link</h2>
-      <p class="muted">Download links from many sites stop working after a while. Copy a fresh link to the same file from the website: Druto checks it is the same file and carries on where it stopped.</p>
-      <label class="field"><span>New link</span><input id="linkUrl" required spellcheck="false" placeholder="https://…" /></label>
+      <h2 data-i18n>Continue with a new link</h2>
+      <p class="muted" data-i18n>Download links from many sites stop working after a while. Copy a fresh link to the same file from the website: Druto checks it is the same file and carries on where it stopped.</p>
+      <label class="field"><span data-i18n>New link</span><input id="linkUrl" required spellcheck="false" placeholder="https://…" /></label>
       <p class="form-error" id="linkError" role="alert"></p>
       <div class="actions">
-        <button type="button" class="btn ghost" id="linkCancel">Cancel</button>
-        <button type="submit" class="btn primary" id="linkOk">Continue download</button>
+        <button type="button" class="btn ghost" id="linkCancel"><span data-i18n>Cancel</span></button>
+        <button type="submit" class="btn primary" id="linkOk"><span data-i18n>Continue download</span></button>
       </div>
     </form>
   </dialog>
 
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="welcomeDlg" class="dlg welcome">
+    <form method="dialog" id="welcomeForm">
+      <div class="welcome-hero">
+        <img src="logo.png" alt="" width="44" height="44" />
+        <div>
+          <h2 data-i18n>Welcome to Druto</h2>
+          <p class="muted" data-i18n>Three quick choices and you are ready. You can change any of them later in Settings.</p>
+        </div>
+        <select id="wLang" aria-label="Language"><option value="en">English</option><option value="bn">বাংলা</option></select>
+      </div>
+      <ol class="steps">
+        <li>
+          <b data-i18n>Where should downloads go?</b>
+          <span class="pick"><input id="wDir" spellcheck="false" /><button type="button" class="btn icon" id="wBrowse" aria-label="Choose folder"><svg><use href="#i-folder"/></svg></button></span>
+          <label class="check"><input type="checkbox" id="wCat" checked /> <span data-i18n>Sort them into folders by type (Video, Music, Programs…)</span></label>
+        </li>
+        <li>
+          <b data-i18n>Add Druto to your browser</b>
+          <span class="muted" data-i18n>Then downloads you start in the browser come to Druto, and videos get a Download button.</span>
+          <div class="ext-row" id="wExt"></div>
+        </li>
+        <li>
+          <b data-i18n>A few habits</b>
+          <label class="check"><input type="checkbox" id="wAuto" checked /> <span data-i18n>Start with Windows, quietly in the tray (so the browser can always reach Druto)</span></label>
+          <label class="check"><input type="checkbox" id="wTools" /> <span data-i18n>Get the tools for YouTube and other video sites now (about 160 MB, once)</span></label>
+        </li>
+      </ol>
+      <div class="actions">
+        <button type="submit" class="btn primary" id="wDone"><span data-i18n>Start using Druto</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "Druto Download Manager",
-  "version": "0.2.0",
-  "description": "Sends downloads, videos (YouTube, Facebook and more) and magnet links to the Druto app on this PC.",
+  "name": "__MSG_extName__",
+  "short_name": "Druto",
+  "version": "1.0.0",
+  "description": "__MSG_extDesc__",
+  "default_locale": "en",
+  "homepage_url": "https://github.com/Tanvir660230/druto",
   "permissions": [
     "downloads",
     "cookies",
     "contextMenus",
     "storage",
-    "webRequest",
-    "tabs"
+    "webRequest"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -37,6 +39,7 @@
         "<all_urls>"
       ],
       "js": [
+        "config.js",
         "content.js"
       ],
       "css": [

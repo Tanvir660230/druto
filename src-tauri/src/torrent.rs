@@ -142,6 +142,7 @@ impl Torrents {
     }
 
     /// Downloads a torrent into `dir` (in a folder of its own when it holds several files).
+    #[allow(clippy::too_many_arguments)]
     pub async fn run(
         &self,
         job: &TJob,

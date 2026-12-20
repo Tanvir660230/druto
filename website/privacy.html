@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy policy · Druto Download Manager</title>
+  <meta name="description" content="Druto has no accounts, analytics, ads or tracking. What the app and the browser extension connect to, and what they keep on your PC." />
+  <link rel="icon" href="logo.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="wrap top">
+    <a class="logo" href="./"><img src="logo.png" alt="" width="30" height="30" />Druto</a>
+    <nav aria-label="Site"><a href="./">Home</a><a href="https://github.com/Tanvir660230/druto">GitHub</a></nav>
+  </header>
+
+  <main class="wrap doc">
+    <h1>Privacy policy</h1>
+    <p>Effective 20 December 2026. Covers the Druto Download Manager app for Windows and the Druto browser extension for Chrome, Edge and Firefox.</p>
+    <p class="short"><b>In short:</b> Druto has no accounts, no analytics, no ads and no tracking. Nothing you download, and nothing about you, is sent to the people who make Druto.</p>
+
+    <h2>What the app connects to</h2>
+    <p>The app only talks to:</p>
+    <ul>
+      <li><b>The sites you download from.</b> It requests the files you ask for, with the cookies and referring page your browser used for that download, so downloads that need a login work.</li>
+      <li><b>GitHub, for updates.</b> If “Look for new versions of Druto by itself” is on (Settings › General), Druto checks a small file on GitHub about once a day. The request carries no information about you or your downloads. You can turn it off.</li>
+      <li><b>GitHub, for video tools.</b> The first time you download from a video site, Druto fetches yt-dlp, FFmpeg and Deno from their official GitHub release pages and checks each against its published checksum.</li>
+      <li><b>Other people sharing a torrent.</b> When you download a torrent, your computer connects directly to other computers sharing it, as with any torrent program. They can see your IP address. Druto stops sharing a torrent when it finishes, unless you turn sharing on.</li>
+      <li><b>Your browser extension, on the same PC.</b> The app listens on <code>127.0.0.1</code> only, so other computers on your network cannot reach it, and it accepts requests only from browser extensions, so websites cannot add downloads.</li>
+    </ul>
+
+    <h2>What the app keeps on your PC</h2>
+    <p>All of this stays on your computer:</p>
+    <table>
+      <thead><tr><th>What</th><th>Where</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Your download list: links, file names, folders, progress</td><td><code>%APPDATA%\app.druto.downloader</code></td><td>To show your downloads and continue unfinished ones</td></tr>
+        <tr><td>Cookies for unfinished downloads</td><td>Same file, encrypted with Windows (DPAPI) so only your Windows account can read them</td><td>To continue a download that needs a login</td></tr>
+        <tr><td>Settings</td><td>Same folder</td><td>To remember your choices</td></tr>
+        <tr><td>Logs</td><td><code>%LOCALAPPDATA%\app.druto.downloader\logs</code></td><td>To find problems. They record site names (such as <code>example.com</code>), never full links or cookies</td></tr>
+        <tr><td>Crash report</td><td>Same folder, <code>last-crash.txt</code></td><td>Shown to you after a crash. It is sent only if you choose to copy it into a problem report</td></tr>
+        <tr><td>Video tools</td><td><code>%LOCALAPPDATA%\app.druto.downloader\tools</code></td><td>yt-dlp, FFmpeg and Deno</td></tr>
+      </tbody>
+    </table>
+    <p>Uninstalling Druto offers to delete this data. You can also delete the two folders yourself.</p>
+
+    <h2>What the extension does</h2>
+    <p>The extension’s single purpose is to hand your downloads to the Druto app. To do that it:</p>
+    <ul>
+      <li><b>Sees downloads your browser starts</b> (the <code>downloads</code> permission), so it can pass them to Druto. If Druto cannot fetch a link itself, the browser finishes the download as usual.</li>
+      <li><b>Reads the cookies of the site a download comes from</b> (the <code>cookies</code> permission), and passes them to the Druto app with the link, so downloads that need a login work. Cookies are read for that one site, only when a download is handed over.</li>
+      <li><b>Notices video and audio files a page loads</b> (the <code>webRequest</code> permission and access to all sites), by reading response headers only, so it can list them in its menu and show a Download button on players. It does not read or change page content, and it ignores streaming services that lock their videos.</li>
+      <li><b>Adds “Download with Druto” to the right-click menu</b> (the <code>contextMenus</code> permission).</li>
+      <li><b>Remembers your extension settings</b> (the <code>storage</code> permission): whether to take over downloads, the smallest file size to take, and sites you chose to leave to the browser.</li>
+    </ul>
+    <p>Everything the extension handles goes only to the Druto app on the same computer, over <code>127.0.0.1</code>. The extension sends nothing to the makers of Druto or to anyone else, contains no analytics, and loads no code from the internet.</p>
+
+    <h2>Children</h2>
+    <p>Druto is a general-purpose tool and does not knowingly collect anything from anyone, including children.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the new version will be published with the app’s release notes and at this address, with a new effective date.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about privacy: open an issue at <a href="https://github.com/Tanvir660230/druto/issues">github.com/Tanvir660230/druto/issues</a>.</p>
+  </main>
+
+  <footer class="wrap">
+    <span>Druto Download Manager</span>
+    <a href="./">Home</a>
+    <a href="https://github.com/Tanvir660230/druto/issues">Report a problem</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,67 @@
+# Builds a signed release when a version tag is pushed (git tag v1.0.0 && git push origin v1.0.0).
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           contents of druto-updater.key (kept outside the repo)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+# Without them the build stops, because every installer must carry an update signature.
+#
+# The release is created as a draft: check the files, then press Publish. Druto's update
+# check reads releases/latest/download/latest.json, which only points at published releases.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Engine tests
+        working-directory: src-tauri
+        run: cargo test --release
+
+      - name: Build, sign for the updater, and upload to a draft release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v__VERSION__
+          releaseName: Druto __VERSION__
+          releaseBody: |
+            Download **Druto_*_x64-setup.exe** below and run it. Windows 10 and 11, 64-bit.
+            Browser extension: Chrome, Edge and Firefox stores (links on the website), or the zips below for loading by hand.
+          releaseDraft: true
+          updaterJsonPreferNsis: true
+
+      - name: Attach the browser extension zips
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/build-ext.mjs
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          gh release upload "v$version" dist/druto-*.zip --clobber

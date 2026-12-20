@@ -1,15 +1,17 @@
 {
   "name": "druto-dm",
   "private": true,
-  "version": "0.2.0",
+  "version": "1.0.0",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
     "icons": "node scripts/make-icons.mjs && tauri icon icons-src/icon-1024.png",
-    "ext": "node scripts/build-ext.mjs"
+    "ext": "node scripts/build-ext.mjs",
+    "notices": "node scripts/notices.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"
-  }
+  },
+  "packageManager": "pnpm@11.20.0"
 }

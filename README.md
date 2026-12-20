@@ -1,103 +1,85 @@
 # Druto Download Manager
 
-Windows-এর জন্য দ্রুত, হালকা ডাউনলোড ম্যানেজার (Rust + Tauri)। ইনস্টলার মাত্র ২.৩ MB।
+A fast, light download manager for Windows. Free, no ads, no tracking.
+English and বাংলা. [বাংলায় পড়ুন](README.bn.md)
 
-## ইনস্টল
+**[Download for Windows 10 and 11](https://github.com/Tanvir660230/druto/releases/latest)** (about 6 MB)
 
-1. `src-tauri\target\release\bundle\nsis\Druto_0.1.0_x64-setup.exe` চালান।
-2. ব্রাউজার এক্সটেনশন যোগ করুন (নিচে দেখুন)।
+## What it does
 
-## ব্রাউজার এক্সটেনশন
+- **Faster downloads.** Each file is split into parts that download at the same time, over as
+  many connections as the server allows (up to 32). When one part finishes, its connection
+  takes over half of the biggest part left, so a slow connection never holds up the end.
+- **Downloads that survive.** A dropped connection, a sleeping PC or a restart: Druto carries
+  on where it stopped, and checks the file on the server has not changed. Failed downloads try
+  again by themselves.
+- **Expired links.** Many sites' download links stop working after a while. Give Druto a fresh
+  link to the same file and it continues instead of starting over.
+- **From your browser.** With the extension for Chrome, Edge or Firefox (Brave, Opera and
+  Vivaldi use the Chrome one), downloads you start in the browser go to Druto. If Druto cannot
+  fetch a link itself (a form, a one-time link), the browser finishes it as usual.
+- **Videos and music.** Paste a link from YouTube, Facebook, TikTok, Instagram, X, Vimeo and
+  about a thousand other sites, pick the quality, or keep just the sound as MP3 or M4A.
+  Playlists go into one folder. Sites that lock their videos (DRM) are left alone.
+- **Torrents.** Magnet links and .torrent files, with a file list to choose from. A torrent
+  with many files gets its own folder, never mixing with files you already have.
+- **Tidy.** Files are sorted into Video, Music, Programs, Documents and more. A queue, a daily
+  schedule, a speed limit, and an option to shut down the PC when the queue is done.
+- **Checked.** Paste a SHA-256 from the website and Druto confirms the file matches.
+- **Updates itself**, after asking. Updates are signed; Druto installs only updates signed by
+  its makers.
 
-প্রথমে `pnpm ext` চালান। এতে `dist\` ফোল্ডারে দুইটা কপি তৈরি হবে।
+## Install
 
-**Chrome / Edge / Brave / Opera / Vivaldi**
-1. ঠিকানার ঘরে `chrome://extensions` লিখুন (Edge-এ `edge://extensions`)।
-2. **Developer mode** চালু করুন।
-3. **Load unpacked** চাপুন, তারপর `dist\extension-chromium` ফোল্ডারটা বেছে নিন।
+1. Download `Druto_1.0.0_x64-setup.exe` from the
+   [latest release](https://github.com/Tanvir660230/druto/releases/latest) and run it. It
+   installs for your Windows account only and needs no administrator rights.
+2. Add the browser extension. Druto's first-run screen has the links, as does
+   Settings › Browser.
+3. The first time you download from a video site, Druto fetches the tools it needs (yt-dlp,
+   FFmpeg, Deno; about 160 MB, once) from their official pages and checks each one.
 
-**Firefox**
-1. `about:debugging#/runtime/this-firefox` খুলুন।
-2. **Load Temporary Add-on** চাপুন, তারপর `dist\extension-firefox\manifest.json` বেছে নিন।
-3. স্থায়ীভাবে বসাতে চাইলে addons.mozilla.org-এ সাইন করিয়ে নিতে হবে।
+Until the installer is code-signed, Windows SmartScreen may say it "protected your PC". Choose
+**More info**, then **Run anyway**. The installer and each update also carry a signature that
+Druto checks before installing an update.
 
-এক্সটেনশন যা করে:
-- ব্রাউজারে কোনো ডাউনলোড শুরু হলে সেটা Druto-তে চলে আসে। Druto বন্ধ থাকলে ব্রাউজার নিজেই নামায়।
-- যেকোনো লিংকে রাইট-ক্লিক করলে **Download with Druto** পাবেন।
-- পেজে ভিডিও বা অডিও চললে তার উপর **Download** বাটন দেখায়। এক্সটেনশনের আইকনে চাপলে পেজে পাওয়া সব মিডিয়া ফাইলের তালিকা আসে।
-- YouTube, Netflix, Spotify, Hoichoi, Chorki-র মতো সুরক্ষিত স্ট্রিমিং সাইট ইচ্ছা করে বাদ রাখা হয়েছে।
+## Keyboard
 
-## কেন দ্রুত, কেন নির্ভুল
-
-| বিষয় | Druto যা করে |
+| Keys | Action |
 |---|---|
-| একাধিক সংযোগ | প্রতিটা টুকরার জন্য আলাদা HTTP/1.1 সংযোগ খোলে। HTTP/2 হলে সব টুকরা এক সংযোগে গাদাগাদি করে চলত। |
-| সংযোগ বাড়ানো | ৪টা দিয়ে শুরু করে, যতক্ষণ স্পিড বাড়ে ততক্ষণ দ্বিগুণ করে, সর্বোচ্চ ৩২টা পর্যন্ত। সার্ভার আপত্তি করলে বা স্পিড আর না বাড়লে থেমে যায়, ১০ সেকেন্ড পর আবার চেষ্টা করে। |
-| শেষের ধীর অংশ | যে সংযোগের কাজ শেষ, সে অন্যের বাকি সবচেয়ে বড় টুকরার অর্ধেক নিজে নিয়ে নেয়। ফলে শেষে একটা ধীর সংযোগের জন্য বাকিদের বসে থাকতে হয় না। |
-| বড় ফাইল | ফাইলকে sparse হিসেবে চিহ্নিত করে, তাই ১০ GB ফাইলের শেষ মাথায় লিখতে গেলেও Windows আগে পুরো জায়গা শূন্য দিয়ে ভরে না। পরীক্ষায় এতে স্পিড ০.৩৫ থেকে ১২.৮ MB/s হয়েছে। |
-| সংযোগ কাটলে | প্রতিটা টুকরা আলাদাভাবে অল্প অল্প দেরি দিয়ে আবার চেষ্টা করে। ৩০ সেকেন্ড ডেটা না এলে বা ২০ সেকেন্ড উত্তর না এলে নতুন করে চেষ্টা করে। |
-| ফাইল নির্ভুল কিনা | resume করার সময় ETag/If-Range দিয়ে দেখে নেয় সার্ভারের ফাইল বদলে গেছে কিনা। শেষে সাইজ মিলিয়ে দেখে। চাইলে SHA-256 দিয়েও মেলায়। |
+| Ctrl+V | Add the copied link |
+| Ctrl+N | Add download |
+| Space | Pause or resume the selected downloads |
+| Delete / Shift+Delete | Delete from the list / with the files |
+| Enter | Open a finished file |
+| Shift+F10 or the Menu key | More actions for the selected downloads |
+| Ctrl+A, Ctrl+F, Ctrl+, | Select all, search, settings |
 
-## YouTube, Facebook আর অন্য ভিডিও সাইট
+## Privacy
 
-- YouTube, Facebook, TikTok, Instagram, X, Vimeo-সহ প্রায় ১০০০ সাইটের ভিডিও লিংক পেস্ট করুন। Druto শিরোনাম, ছবি আর প্রতিটা কোয়ালিটির সাইজ দেখায় (4K, 1080p, 720p…)।
-- **MP3** বা **M4A** বেছে নিলে শুধু গান বা অডিও নামে। MP3-তে কভার ছবি আর শিরোনামও বসে যায়।
-- প্লেলিস্টের লিংক দিলে সব ভিডিও প্লেলিস্টের নামে একটা ফোল্ডারে জমা হয়।
-- ব্রাউজারে ভিডিওর ওপর **Download** বোতাম, এক্সটেনশনের মেনুতে **Download the video on this page**। `.m3u8` স্ট্রিমও ধরা হয়।
-- প্রথমবার ভিডিও নামানোর সময় Druto নিজে দরকারি টুলগুলো নিয়ে আসে, একবারই: yt-dlp (২৩ MB), ffmpeg (৯০ MB, পিসিতে আগে থেকে থাকলে সেটাই ব্যবহার হয়), আর Deno (৪৪ MB, পিসিতে Node থাকলে লাগে না)। সাইট বদলালে Druto নিজেই yt-dlp আপডেট করে আবার চেষ্টা করে।
-- Netflix, Prime, Hoichoi, Chorki-র মতো লক করা (DRM) সাইট Druto ইচ্ছা করেই ধরে না।
-- নিজের বা অনুমতি থাকা ভিডিওই নামান: অন্যের ভিডিও আবার আপলোড করা কপিরাইট ভাঙে।
+No accounts, analytics or ads. Druto talks only to the sites you download from, to GitHub for
+updates and video tools, and to its browser extension on the same PC (127.0.0.1 only). Full
+policy: [PRIVACY.md](PRIVACY.md).
 
-## Torrent
+## Build it yourself
 
-- magnet লিংক, `.torrent` ফাইলের লিংক বা পিসির `.torrent` ফাইল (Add link-এ **Open a .torrent file**)।
-- অনেক ফাইলের torrent নিজের নামে আলাদা ফোল্ডারে জমা হয়: `Downloads\Druto\Torrents\<নাম>\`।
-- শুরুর আগে ফাইলের তালিকা দেখায়, যেগুলো লাগবে না টিক তুলে দিন। পরেও বদলানো যায়।
-- শেষ হলে আপলোড বন্ধ হয়ে যায় (সেটিংসে চালু রাখা যায়)। Pause/Resume-এ যেখানে থেমেছিল সেখান থেকেই চলে।
-- সেটিংসে **Open magnet links and .torrent files with Druto** চাপলে Windows-এ magnet লিংক আর `.torrent` ফাইল সরাসরি Druto-তে খোলে।
-- প্রথমবার Windows ফায়ারওয়াল অনুমতি চাইতে পারে: Allow দিলে বেশি মানুষের সাথে যুক্ত হয়, তাই স্পিড বাড়ে।
-
-## স্মার্ট আচরণ
-
-- ইন্টারনেট চলে গেলে ফেইল হওয়া ডাউনলোড নিজেই ১৫ সে, ৩০ সে, ১ মিনিট… পরে আবার চেষ্টা করে (৫ বার পর্যন্ত)।
-- পিসি বা Druto বন্ধ হওয়ার সময় যেগুলো চলছিল, পরের বার খুললে নিজেই আবার চলে।
-- শুরুর আগে ডিস্কে জায়গা আছে কিনা দেখে, না থাকলে স্পষ্ট করে বলে কত লাগবে।
-- একই লিংক আগে নামানো থাকলে জানায়।
-- লিংকের মেয়াদ শেষ হলে **New link** চেপে নতুন লিংক দিন: Druto মিলিয়ে দেখে একই ফাইল কিনা, তারপর যেখানে থেমেছিল সেখান থেকে চালায়। ব্রাউজার থেকে একই নামের ফাইল আবার এলে নিজেই এটা প্রস্তাব করে।
-- শেষ হলে বা ফেইল হলে Windows নোটিফিকেশন।
-- কিউ শেষ হলে পিসি বন্ধ করার অপশন (বাতিল করার জন্য ২ মিনিট সময় থাকে)।
-- শিডিউল: পিসি ঘুমিয়ে থাকলেও জেগে ওঠার পর সময়ের মধ্যে থাকলে কিউ চালু হয়।
-
-## অন্যান্য ফিচার
-
-- কিউ, একসাথে কয়টা ডাউনলোড চলবে তা ঠিক করা, প্রতিদিন নির্দিষ্ট সময়ে চালু ও বন্ধ করার শিডিউল।
-- সব ডাউনলোড মিলিয়ে একটা স্পিড লিমিট।
-- ফাইলের ধরন অনুযায়ী আলাদা ফোল্ডার: `Downloads\Druto\Video`, `Music`, `Programs`…
-- উইন্ডো বন্ধ করলে অ্যাপ ট্রেতে থেকে যায়, যাতে ব্রাউজার থেকে ডাউনলোড আসতে পারে।
-- শর্টকাট: `Ctrl+V` লিংক পেস্ট, `Ctrl+N` নতুন, `Space` পজ/চালু, `Del` মুছুন।
-
-## নিরাপত্তা
-
-অ্যাপটা শুধু `127.0.0.1:47913`-এ শোনে, তাই নেটওয়ার্কের অন্য কেউ এতে পৌঁছাতে পারে না। শুধু ব্রাউজার এক্সটেনশন থেকে আসা অনুরোধ নেয়। কোনো সাধারণ ওয়েবসাইট আপনার পিসিতে ডাউনলোড ঢোকাতে পারবে না: পরীক্ষায় এমন অনুরোধ 403 পেয়েছে।
-
-## ডেভেলপমেন্ট
+Needs Windows, [Rust](https://rustup.rs), Node.js 20+ and pnpm.
 
 ```
 pnpm install
-pnpm dev                         # অ্যাপ চালায়
-pnpm build                       # ইনস্টলার বানায়
-pnpm ext                         # এক্সটেনশন বানায়
-cd src-tauri && cargo test       # ইঞ্জিনের পরীক্ষা
+pnpm dev                       # run the app
+pnpm ext                       # build the browser extension (dist/)
+cd src-tauri && cargo test     # engine tests
 ```
 
-`cargo test`-এর পরীক্ষাগুলো:
-- **খারাপ সার্ভার:** প্রতি ৫টা উত্তরে ১টা মাঝপথে কেটে দেয়, আর ৬টার বেশি সংযোগ ফিরিয়ে দেয়। তবুও নামানো ফাইলের SHA-256 হুবহু মিলতে হবে।
-- **সংযোগ বাড়ানো:** প্রতিটা সংযোগ ~২ MB/s-এ আটকানো। ইঞ্জিনকে নিজেই বুঝে ১৬টা সংযোগে উঠতে হবে।
-- **torrent:** `DRUTO_TORRENT=<.torrent লিংক> cargo test real_torrent -- --ignored --nocapture`: magnet থেকে তথ্য আনা, কিছুটা নামানো, থামানো, আবার চালানো।
-- **আসল ইন্টারনেট:** `DRUTO_URL=<বড় ফাইলের লিংক> cargo test real_speed -- --ignored --nocapture`
+A release build (`pnpm build`) also signs the update files, so it needs the
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` environment variables.
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed.
 
-## এখনো নেই
+The engine tests include a deliberately unreliable server (cuts every fifth answer and refuses
+more than six connections; the file must still match byte for byte), a ramp-up test, 16
+downloads racing for the same file name, and a check that saved cookies are always encrypted.
 
-- বয়সসীমা আছে বা লগইন লাগে এমন YouTube ভিডিও (ব্রাউজারের লগইন yt-dlp-কে দেওয়া হয় না)।
-- FTP।
-- Chrome/Edge স্টোরে প্রকাশ। এখন unpacked হিসেবে বসাতে হয়।
+## Licences
+
+Third-party software and licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

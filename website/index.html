@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Druto: a fast, free download manager for Windows</title>
+  <meta name="description" content="Druto downloads each file over many connections at once, survives dropped connections and expired links, and takes videos, music and torrents. Free, no ads, no tracking." />
+  <link rel="icon" href="logo.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></symbol>
+    <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v4h-4v-2a2 2 0 1 0-4 0v2H6v-4H4a2 2 0 1 1 0-4h2V6h4z"/></symbol>
+  </svg>
+
+  <header class="wrap top">
+    <a class="logo" href="./"><img src="logo.png" alt="" width="30" height="30" />Druto</a>
+    <nav aria-label="Site">
+      <a href="#features" class="hide-sm">Features</a>
+      <a href="#browser" class="hide-sm">Browser</a>
+      <a href="#faq">Questions</a>
+      <a href="https://github.com/Tanvir660230/druto">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="wrap hero">
+      <div>
+        <p class="kicker">Druto, দ্রুত: “fast” in Bangla <span>· Windows 10 and 11</span></p>
+        <h1>Big downloads, finished sooner. And they don’t break.</h1>
+        <p class="lede">Druto pulls each file over many connections at once, carries on after a dropped connection or a restart, and takes videos, music and torrents too. Free, with no ads and no tracking.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/Tanvir660230/druto/releases/latest"><svg><use href="#i-down"/></svg>Download for Windows</a>
+          <a class="btn" href="#browser"><svg><use href="#i-puzzle"/></svg>Browser extension</a>
+        </div>
+        <p class="fine">Version 1.0 · installs for your account only, no administrator needed · English and বাংলা</p>
+      </div>
+      <figure class="shot" style="margin:0">
+        <img src="shot-main.png" alt="The Druto window: a list of downloads with progress bars, speeds and time left, and a speed graph in the sidebar." width="1280" height="800" />
+      </figure>
+    </section>
+
+    <section class="block" id="features">
+      <div class="wrap split">
+        <div>
+          <h2>Built for slow and shaky connections</h2>
+          <p class="intro">Most download managers are fast on a good line. Druto was made where the line drops, links expire and the power goes out.</p>
+        </div>
+        <ul class="points">
+          <li><b>Many connections, none wasted</b><p>Druto starts with a few connections and adds more while the speed keeps rising, up to 32. When one part finishes, its connection takes over half of the biggest part left, so one slow connection never holds up the end.</p></li>
+          <li><b>Picks up where it stopped</b><p>After a dropped connection, a sleeping PC or a restart, downloads carry on. Druto checks the file on the server has not changed, and tries failed downloads again by itself.</p></li>
+          <li><b>Fresh link, same download</b><p>Download links from many sites expire. Paste a new link to the same file and Druto confirms it matches, then continues instead of starting over.</p></li>
+          <li><b>Videos, music, playlists</b><p>Paste a link from YouTube, Facebook, TikTok, Instagram and about a thousand other sites. Pick the quality, or keep just the sound as MP3. Playlists land in one folder.</p></li>
+          <li><b>Torrents that keep to themselves</b><p>Magnet links and .torrent files, with a list to choose files from. A torrent never writes over a file you already have; it gets its own folder.</p></li>
+          <li><b>Checked to the last byte</b><p>Every download is size-checked at the end. Paste the SHA-256 a website publishes and Druto confirms the file is exactly that one.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block" id="browser">
+      <div class="wrap split">
+        <div>
+          <h2>Works from your browser</h2>
+          <p class="intro">Add the Druto extension and the files you download in the browser go to Druto. If Druto cannot fetch a link itself, the browser simply finishes it.</p>
+        </div>
+        <div>
+          <ul class="points">
+            <li><b>Chrome, Edge and Firefox</b><p>Brave, Opera and Vivaldi use the Chrome version. A Download button appears on video players, and “Download with Druto” in the right-click menu.</p></li>
+            <li><b>Only on your PC</b><p>The extension talks to the Druto app on your own computer and nowhere else. Websites cannot add downloads to it.</p></li>
+          </ul>
+          <div class="stores">
+            <a class="btn" href="https://github.com/Tanvir660230/druto#install">Chrome Web Store</a>
+            <a class="btn" href="https://github.com/Tanvir660230/druto#install">Microsoft Edge</a>
+            <a class="btn" href="https://github.com/Tanvir660230/druto#install">Firefox Add-ons</a>
+          </div>
+          <p class="fine">Store listings are on their way. Until then, the release page has the extension to load by hand.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="wrap privacy-box">
+        <div>
+          <h2>Nothing about you leaves your PC</h2>
+          <p style="margin:0">No accounts, no analytics, no ads. Read the <a href="privacy.html">privacy policy</a>; it is short.</p>
+        </div>
+        <ul>
+          <li>Druto talks only to the sites you download from, to GitHub for updates and video tools, and to its own browser extension.</li>
+          <li>Cookies for unfinished downloads are encrypted so only your Windows account can read them.</li>
+          <li>The log file records site names, never full links or cookies.</li>
+          <li>Updates are signed. Druto installs only updates signed by its makers.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block" id="faq">
+      <div class="wrap split">
+        <h2>Questions</h2>
+        <div>
+          <details>
+            <summary>Windows says it “protected your PC”. Is Druto safe?</summary>
+            <p>Windows shows this for new programs that it has not seen many people install yet. Choose <b>More info</b>, then <b>Run anyway</b>. Every update Druto installs is checked against its makers’ signature.</p>
+          </details>
+          <details>
+            <summary>Is it really free?</summary>
+            <p>Yes. No ads, no paid version, no trial.</p>
+          </details>
+          <details>
+            <summary>Can I download any video?</summary>
+            <p>Only download what you have the right to. Sites that lock their videos with DRM, such as Netflix or Spotify, are left alone on purpose. The Chrome and Edge store versions of the extension do not work on YouTube, because those stores do not allow it; paste the link into the Druto app instead.</p>
+          </details>
+          <details>
+            <summary>Why does the first video download take longer?</summary>
+            <p>For video sites Druto needs three free tools: yt-dlp, FFmpeg and Deno, about 160 MB, downloaded once from their official pages and checked against their published checksums.</p>
+          </details>
+          <details>
+            <summary>Does it slow down my PC?</summary>
+            <p>No. Druto is a small native program. Closed to the tray, it frees its window and uses very little memory while it waits for downloads from your browser.</p>
+          </details>
+          <details>
+            <summary>How do I remove it?</summary>
+            <p>Windows Settings › Apps › Installed apps › Druto › Uninstall. The uninstaller offers to delete Druto’s settings and download list too.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Druto Download Manager</span>
+    <a href="privacy.html">Privacy</a>
+    <a href="https://github.com/Tanvir660230/druto">GitHub</a>
+    <a href="https://github.com/Tanvir660230/druto/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a>
+    <a href="https://github.com/Tanvir660230/druto/issues">Report a problem</a>
+  </footer>
+</body>
+</html>

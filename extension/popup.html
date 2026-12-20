@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html>
 <head>
   <meta charset="utf-8" />
   <link rel="stylesheet" href="popup.css" />
@@ -8,22 +8,46 @@
   <header>
     <img src="icons/icon-32.png" alt="" width="22" height="22" />
     <strong>Druto</strong>
-    <span id="status" class="status">Checking…</span>
+    <span id="status" class="status" data-m="statusChecking"></span>
   </header>
+  <div class="note" id="grant" hidden>
+    <b data-m="grantTitle"></b>
+    <span data-m="grantText"></span>
+    <button type="button" id="grantBtn" data-m="grantBtn"></button>
+  </div>
+  <div class="note" id="offline" hidden>
+    <span data-m="notRunningHelp"></span>
+    <a id="getApp" href="#" data-m="getApp"></a>
+  </div>
   <label class="row">
     <span>
-      <b>Take over downloads</b>
-      <small>Files you download in this browser go to Druto</small>
+      <b data-m="takeOver"></b>
+      <small data-m="takeOverHint"></small>
     </span>
     <input type="checkbox" id="intercept" role="switch" />
   </label>
-  <button type="button" id="pageVideo" class="page-btn">Download the video on this page</button>
+  <label class="row" id="siteRow" hidden>
+    <span><b data-m="siteSkip"></b><small id="siteName"></small></span>
+    <input type="checkbox" id="siteSkip" role="switch" />
+  </label>
+  <label class="row">
+    <span><b data-m="minSize"></b></span>
+    <select id="minSize">
+      <option value="0" data-m="minNone"></option>
+      <option value="1024"></option>
+      <option value="5120"></option>
+      <option value="20480"></option>
+    </select>
+  </label>
+  <button type="button" id="pageVideo" class="page-btn" data-m="pageVideo" hidden></button>
+  <p class="note small" id="noYoutube" data-m="noYoutube" hidden></p>
   <section>
-    <h2>Media on this page</h2>
+    <h2 data-m="mediaTitle"></h2>
     <ul id="media"></ul>
-    <p id="mediaEmpty" class="empty" hidden>No video or audio files found yet. On YouTube, Facebook and most video sites, use the button above.</p>
+    <p id="mediaEmpty" class="empty" data-m="mediaEmpty" hidden></p>
   </section>
-  <p class="foot">Right-click any link and choose <b>Download with Druto</b>.</p>
+  <p class="foot" data-m="foot"></p>
+  <script src="config.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -264,7 +264,7 @@ impl Manager {
                 // Progress, saving and the schedule must keep going even after a bug in one of them.
                 let step = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     m.tick();
-                    if i % 6 == 0 {
+                    if i.is_multiple_of(6) {
                         m.save_if_dirty();
                     }
                     if i % 20 == 1 {

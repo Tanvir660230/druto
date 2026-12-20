@@ -3,6 +3,8 @@ name = "druto"
 version = "1.0.0"
 description = "Druto Download Manager"
 authors = ["Druto"]
+license = "MIT"
+repository = "https://github.com/Tanvir660230/druto"
 edition = "2021"
 
 [build-dependencies]

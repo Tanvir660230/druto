@@ -82,4 +82,6 @@ downloads racing for the same file name, and a check that saved cookies are alwa
 
 ## Licences
 
+Druto is open source under the [MIT licence](LICENSE).
+
 Third-party software and licences: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

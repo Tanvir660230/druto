@@ -25,7 +25,7 @@ still accepts YouTube links pasted into it.
 
 ## Description
 
-> Druto is a free download manager for Windows. This extension connects your browser to the
+> Druto is a free, open-source download manager for Windows. This extension connects your browser to the
 > Druto app, so the files you download go to Druto instead of the browser.
 >
 > Why use it:
@@ -42,6 +42,8 @@ still accepts YouTube links pasted into it.
 >
 > Private by design: the extension talks only to the Druto app on your own computer
 > (127.0.0.1). No accounts, no analytics, nothing sent to us.
+>
+> Open source (MIT): https://github.com/Tanvir660230/druto
 >
 > Download only files you have the right to download.
 
@@ -82,6 +84,7 @@ nothing leaves the user's computer. Add this note for the reviewer:
 
 ## Source build steps (for Firefox reviewers)
 
+The full source is public at https://github.com/Tanvir660230/druto (MIT licence).
 The extension is plain JavaScript with no bundler or minifier. `scripts/build-ext.mjs` copies
 the `extension` folder, writes `config.js` for the store and, for Firefox, swaps the service
 worker for a background script. To rebuild: install Node.js 20 or later, then run

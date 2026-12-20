@@ -78,6 +78,7 @@
     'Drop links or .torrent files to download': 'নামাতে লিংক বা .torrent ফাইল এখানে ছাড়ুন',
     'Druto closed unexpectedly last time. A report was saved; sending it helps fix the problem.': 'গতবার Druto হঠাৎ বন্ধ হয়ে গিয়েছিল। একটা রিপোর্ট রাখা আছে; পাঠালে সমস্যাটা ঠিক করতে সুবিধা হবে।',
     'Druto collects nothing about you. It talks only to the sites you download from, to GitHub for its video tools and updates, and to your browser extension on this PC.': 'Druto আপনার সম্পর্কে কিছুই সংগ্রহ করে না। এটা শুধু যোগাযোগ করে যেসব সাইট থেকে আপনি নামান তাদের সাথে, ভিডিও টুল আর আপডেটের জন্য GitHub-এর সাথে, আর এই পিসির ব্রাউজার এক্সটেনশনের সাথে।',
+    'Druto is open source under the MIT licence.': 'Druto ওপেন সোর্স, MIT লাইসেন্সে।',
     'Druto splits each file into many parts and downloads them at the same time, so big files finish sooner and survive a dropped connection.': 'Druto প্রতিটা ফাইলকে অনেক ভাগে ভেঙে একসাথে নামায়, তাই বড় ফাইল তাড়াতাড়ি শেষ হয়, আর নেট চলে গেলেও নষ্ট হয় না।',
     'Druto {v} is available.': 'Druto {v} এসেছে।',
     'Druto {v} is ready to install. Your downloads carry on after the restart.': 'Druto {v} ইনস্টলের জন্য তৈরি। রিস্টার্টের পর আপনার ডাউনলোডগুলো চলতে থাকবে।',
